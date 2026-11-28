@@ -1,4 +1,9 @@
 # Proposed system architecture
+
+Phase 4.2 implements the FastAPI factory, authentication, health endpoints,
+PostgreSQL schema and trusted model lifecycle. The model has one inference
+slot per process. See [backend setup](../backend/README.md) for local operation.
+
 React/TypeScript/Vite + Tailwind/shadcn + Recharts -> FastAPI /api/v1 -> SQLAlchemy 2 + Alembic + PostgreSQL. Backend modular monolith with routers, schemas, services, repositories and configuration. Existing root `ml/` imported as library, not copied. One engine per backend process, inference synchronous CPU work off async event loop, bounded concurrency; start with one worker to avoid XGBoost oversubscription. Read-only trusted bundle mount. Use SQLAlchemy transactions, explicit ownership filters. No raw CSV needed at inference startup.
 
 Suggested layout:

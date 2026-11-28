@@ -1,4 +1,14 @@
 # Proposed PostgreSQL design
+
+Phase 4.2 implements the first five tables. Wafers and measurements require
+owner-consistent job references. Predictions and measurements require
+owner-consistent wafer references. PostgreSQL forces row-level policies on the
+four owned tables. Backend code sets the authenticated owner within each
+transaction. Jobs include `manual` and `measurement` source types and a
+payload digest for owner-scoped retries. File identities retain the original
+one-based data-row number. The migration downgrade is restricted to the
+dedicated test database and role.
+
 Use UUID primary keys, UTC ingestion timestamps, foreign keys, Alembic migrations and JSONB for sparse APC fields. Source manufacturing timestamps are naive as supplied unless documented otherwise. All user-owned resources scoped to authenticated owner. No hardcoded credentials.
 
 | Table | Essential columns / constraints |

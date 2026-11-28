@@ -1,4 +1,12 @@
 # Proposed REST API v1
+
+Phase 4.2 implements only the two health routes and three authentication routes
+below. Registration returns `{id}` and requires a 12–128 character password.
+Login returns `{access_token, token_type, expires_in}` and may return
+`429` with `Retry-After`. The current-user route returns `{id, email, active,
+created_at}`. Readiness reports the database schema and model checks and
+returns `503` when either check fails.
+
 All protected endpoints require authenticated owner. Use JSON except multipart uploads; consistent error body `{error:{code,message,details}}`, validation 422, unauthorized 401, not found/other owner's resource 404, conflict 409, oversized 413, unavailable model/provider 503. No stack traces or raw secrets. Paginated responses `{items,total,limit,offset}` default 50 max 200. OpenAPI generated from real Pydantic schemas; frontend types match actual contract.
 
 | Method/path | Contract |

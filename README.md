@@ -1,25 +1,16 @@
 # STRATUM
 
-### Intelligent Virtual Metrology and Multi-Parameter Quality Monitoring for Semiconductor Manufacturing
+**Development and Evaluation of a Virtual Metrology System for Semiconductor Process Quality Monitoring**
 
-STRATUM is a semiconductor manufacturing analytics platform designed to estimate post-deposition material properties from manufacturing process data and support multi-parameter process quality monitoring.
+STRATUM is an academic virtual metrology project for AlCu physical vapor deposition. Its completed research estimates mean film thickness and mean sheet resistance from process data using two frozen XGBoost regression models. Both were evaluated on 1,042 reserved chronological records from 590 lots. Bundle version `1.0.0` provides reproducible inference, heuristic input warnings, and TreeSHAP explanations. [Model documentation](docs/model_documentation.md)
 
-## Problem Statement
+Predictions are in dataset units. External validation, physical units, operational availability of prediction-time inputs, and engineering acceptance thresholds remain unverified. Warnings are heuristic, measured quality is separate from regression output, and feature attributions describe model behavior without establishing physical causality.
 
-Semiconductor Physical Vapor Deposition (PVD) produces metal layers whose physical and electrical properties must be monitored.
+## Application status
 
-STRATUM aims to support semiconductor engineers through machine-learning-based virtual metrology, statistical analysis, automated quality monitoring, and evidence-grounded engineering reports.
+Phase 4.2 provides a local FastAPI backend with PostgreSQL and Alembic, registration and bearer-token authentication, Swagger UI, and liveness and readiness checks. Startup verifies the trusted model bundle and loads it once per process. PostgreSQL enforces ownership for job, wafer, prediction, and measurement records. [Backend setup](backend/README.md) · [Testing evidence](docs/testing_report.md)
 
-## Planned Features
-
-- Predict AlCu metal-layer mean thickness using process sensor data.
-- Investigate sheet-resistance prediction as a second regression task.
-- Analyse 17-point wafer thickness and electrical measurements.
-- Monitor quality indicators and process stability.
-- Compare equipment-level manufacturing trends.
-- Automate dataset validation, prediction, and reporting.
-- Generate evidence-grounded engineering summaries using an LLM.
-- Provide an interactive web dashboard.
+Phase 4.3 starts with an authenticated single-prediction workflow that records an ingestion job and persists the wafer and model output. CSV ingestion, history, and measurement attachment follow. The frontend, analytics, replay, assistant, and deployment remain planned. [Implementation plan](docs/implementation_plan.md)
 
 ## Dataset
 
@@ -38,28 +29,6 @@ STRATUM aims to support semiconductor engineers through machine-learning-based v
 The original CSV is excluded from Git. Download it from Zenodo and place it in:
 
 `data/raw/apc_spc_AlCu_inputs_outputs.csv`
-
-## Planned Technology Stack
-
-- Python 3.14
-- Pandas, NumPy, Scikit-learn
-- React
-- FastAPI
-- PostgreSQL
-- LLM API integration
-- Git and GitHub
-
-## Current Development Status
-
-- [x] Project folder structure
-- [x] Python virtual environment
-- [x] Initial dataset exploration
-- [ ] Data preprocessing and detailed EDA
-- [ ] Machine learning model development
-- [ ] Backend and database
-- [ ] Frontend
-- [ ] Automation and LLM integration
-- [ ] Testing and deployment
 
 ## Project Type
 
