@@ -1,6 +1,7 @@
 # REST API v1
 
-The implemented routes cover health, authentication, and single-wafer prediction.
+The implemented routes cover health, authentication, single-wafer prediction,
+batch CSV ingestion, job lookup and the portable model input contract.
 Registration returns `{id}` and requires a 12–128 character password.
 Login returns `{access_token, token_type, expires_in}` and may return
 `429` with `Retry-After`. The current-user route returns `{id, email, active,
@@ -17,6 +18,10 @@ All protected endpoints require authenticated owner. Use JSON except multipart u
 | POST /api/v1/auth/login | email/password -> short-lived bearer token |
 | GET /api/v1/auth/me | own user |
 | POST /api/v1/predictions | create one persisted prediction (201) or return an identical keyed result (200) |
+| POST /api/v1/ingestion | upload one CSV file, return the job and ordered predictions (201 or 200 on keyed replay) |
+| GET /api/v1/jobs/{id} | own job ID, source type, status, record/success/failure counts and bounded error summary |
+| GET /api/v1/models/schema | portable JSON input schema for model 1.0.0 |
+| GET /api/v1/models/template | downloadable header-only UTF-8 CSV in canonical model column order |
 
 ## Single-wafer prediction (Phase 4.3.1)
 
@@ -89,15 +94,104 @@ foreach ($name in 'mean_thickness','mean_resistance') {
 $result | ConvertTo-Json -Depth 8
 ```
 
+## Batch CSV ingestion (Phase 4.3.2)
+
+All four new routes require the existing bearer token. Upload a single multipart
+field named `file`. Query parameter `format` defaults to `prediction`. Select
+`historical` explicitly for the original AlCu title row and SPC columns.
+
+| Input | Contract |
+|---|---|
+| CSV | UTF-8 with optional BOM, comma or semicolon, normal CSV quoting. Header order is flexible. Duplicate, missing and unexpected column names fail validation. Blank data rows fail the field-count check. |
+| Model columns | All 110 APC names and `equipment` are required. Sensor cells accept finite decimal/scientific notation or blank. At least one APC value must be present per row. Blank and unfamiliar equipment retain the engine's warnings. |
+| Optional manufacturing columns | `wafer_id`, `bat_id`, `lot`, `machine`, `slot`, `batchstart`, `batchend`, `runstart`, `runend`. Identifiers and slot retain text values. Dates use local ISO timestamps without timezone offsets. |
+| Historical format | Exact initial title `apc_spc_AlCu_inputs_outputs`, followed by the header. Recognizes `RAW_VALUE_1…17`, `RAW_VALUE_r_1…17`, `RAW_VALUE_t_1…17`, `mean_thickness`, `mean_resistance`, `stable_state`, and the four `quality_` fields (thickness, resistance, resistivity, overall). Their cells are ignored. No measurement records or quality classifications are produced. |
+| Limits | `STRATUM_UPLOAD_MAX_BYTES` defaults to 10485760 and `STRATUM_UPLOAD_MAX_ROWS` to 2000. The incoming multipart stream also has a total byte cap of the file limit plus 64 KiB for framing. |
+| Identity | With a source wafer ID, the key uses the query parameter `namespace` and that ID. The default namespace is `csv` for prediction format and `infineon-alcu` for historical format. Without an ID, the key uses the exact file SHA-256 and original one-based data-row number. |
+
+The optional `Idempotency-Key` header follows the single-prediction limits.
+For the same owner and key, identical file bytes, format and effective namespace
+return the original job and body (200). File name does not affect the match.
+Changed bytes or options return 409. Under another key, any existing owned
+source identity gives 409 and rolls back the entire batch. Duplicate IDs within
+one file give 422. An omitted key gets an internal UUID.
+
+One successful upload commits one job and one wafer/prediction pair per data
+row. The 201 response has `job_id`, `status`, `record_count`, `succeeded_count`,
+`failed_count`, `model_version`, `output_scale`, `interpretation` and ordered
+`records`. Each record includes `wafer_id`, `prediction_id`, one-based
+`source_row`, zero-based engine `row_index`, normalized equipment, both
+predicted properties and the complete engine warnings. Output is in dataset units.
+
+CSV diagnostics are in `error.details.errors`, with `row`, `column`, `code`
+and a safe `message`. Row numbers count data records, including a malformed
+record, after the title/header. File/header issues have a null row. Record-wide
+issues have a null column. At most 50 issues are returned and `truncated` marks
+additional issues. Invalid CSV returns 422, configured size/count violations 413,
+model busy/unavailable or database connection failure 503, and unexpected
+inference/persistence failures 500. Rejected uploads roll back the job claim
+and all rows. Job lookup returns 404 for absent or other-owner IDs.
+
+### Verify a genuine CSV upload with PowerShell
+
+Use PowerShell 7 from the repository root. For local application verification,
+apply the new revision before starting the updated server. This command is for
+the operator's application environment. Automated tests use `stratum_test`.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv-app\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+.\.venv-app\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+In a second PowerShell 7 terminal, generate the first 20 distinct source wafers.
+The local extractors write only to Git-ignored `data/processed/`. The first
+submission below assumes these source identities are new to the account and
+namespace. Repeating the whole example after success replays the fixed key.
+
+```powershell
+$py = '.\.venv-app\Scripts\python.exe'
+& $py -m scripts.extract_csv --format historical --rows 20
+if ($LASTEXITCODE) { throw 'Historical extraction failed' }
+& $py -m scripts.extract_csv --format prediction --rows 20
+if ($LASTEXITCODE) { throw 'Prediction-only extraction failed' }
+$csv = Get-Item 'data/processed/stratum-historical-20.csv'
+$base = 'http://127.0.0.1:8000'
+if ((Invoke-RestMethod "$base/health/ready").status -ne 'ready') { throw 'Backend is not ready' }
+$credential = Get-Credential -Message 'Enter your registered STRATUM email and password'
+$loginBody = @{ email = $credential.UserName; password = $credential.GetNetworkCredential().Password } | ConvertTo-Json
+$login = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body $loginBody
+$auth = @{ Authorization = "Bearer $($login.access_token)" }
+$upload = @{
+    Uri = "$base/api/v1/ingestion?format=historical"
+    Method = 'Post'
+    Headers = $auth + @{ 'Idempotency-Key' = 'historical-20-verification-v1' }
+    Form = @{ file = $csv }
+}
+$first = Invoke-WebRequest @upload
+$retry = Invoke-WebRequest @upload
+if ($first.StatusCode -ne 201 -or $retry.StatusCode -ne 200 -or $first.Content -cne $retry.Content) {
+    throw "Expected a fresh 201 and identical 200 replay. Received $($first.StatusCode) and $($retry.StatusCode)."
+}
+$result = $first.Content | ConvertFrom-Json
+$job = Invoke-RestMethod "$base/api/v1/jobs/$($result.job_id)" -Headers $auth
+if ($job.status -ne 'succeeded' -or $job.succeeded_count -ne 20 -or $job.failed_count -ne 0) { throw 'Job mismatch' }
+$job
+$saved = 'data/processed/stratum-historical-20-response.json'
+Set-Content -LiteralPath $saved -Value $first.Content -Encoding utf8NoBOM
+& $py -m scripts.verify_batch $csv.FullName $saved
+if ($LASTEXITCODE) { throw 'Direct inference comparison failed' }
+```
+
+The final command runs the trusted engine locally on each source row and
+checks row association, both properties, equipment, all warnings and model
+interpretation. It needs the local 1.0.0 bundle.
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |
 |---|---|
 | GET /api/v1/models/current | engine.get_model_information(), expose only safe metadata |
-| GET /api/v1/models/schema | portable input schema |
-| GET /api/v1/models/template | CSV header only |
-| POST /api/v1/ingestion | multipart file, Idempotency-Key -> job and counts (201 or prior job on replay) |
-| GET /api/v1/jobs/{id} | status, counts, errors |
 | GET /api/v1/wafers | paginated filters date/equipment/job |
 | GET /api/v1/wafers/{id} | inputs, prediction, warnings, optional measurements |
 | GET /api/v1/wafers/{id}/explanation?top_n=10 | persisted input, matching bundle version -> actual explanation |

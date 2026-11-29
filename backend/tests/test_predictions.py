@@ -6,49 +6,26 @@ Accounts, source metadata, modified inputs and injected failures are synthetic.
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from secrets import token_urlsafe
 from threading import Barrier
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select
 
 from backend.app import predictions
-from backend.app.config import ROOT, Settings
+from backend.app.config import ROOT
 from backend.app.db import owner_transaction
 from backend.app.ingestion import source_record_key
-from backend.app.main import create_app
-from backend.app.models import IngestionJob, Prediction, User, Wafer
+from backend.app.models import IngestionJob, Prediction, Wafer
 from backend.app.prediction_schemas import APC_FEATURES
 
 PATH = "/api/v1/predictions"
 
 
 @pytest.fixture(scope="module")
-def client(postgres):
-    database, _ = postgres
-    with TestClient(create_app(Settings(database=database, jwt_secret=token_urlsafe(48)))) as client:
-        yield client
-
-
-@pytest.fixture(scope="module")
 def historical():
     return json.loads((ROOT / "ml/artifacts/inference_fixture.json").read_text(encoding="utf-8"))
-
-
-@pytest.fixture
-def account(client, users):
-    def create():
-        owner = uuid4()
-        with client.app.state.sessions.begin() as session:
-            session.add(User(id=owner, email=f"{owner}@example.com", password_hash="synthetic-unused"))
-        users.append(owner)
-        token = client.app.state.auth.issue(owner).access_token
-        return owner, {"Authorization": f"Bearer {token}", "Idempotency-Key": "synthetic-key"}
-
-    return create
 
 
 def counts(client, owner):

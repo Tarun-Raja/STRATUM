@@ -60,6 +60,8 @@ class Settings(BaseModel):
     token_minutes: Annotated[int, Field(ge=1, le=60)] = 15
     login_attempts: Annotated[int, Field(ge=1, le=100)] = 10
     login_window_seconds: Annotated[int, Field(ge=1, le=3600)] = 60
+    upload_max_bytes: Annotated[int, Field(gt=0)] = 10 * 1024 * 1024
+    upload_max_rows: Annotated[int, Field(gt=0)] = 2000
 
     @field_validator("jwt_secret")
     @classmethod
@@ -87,7 +89,7 @@ class Settings(BaseModel):
         options = {}
         if origins := values.get("STRATUM_CORS_ORIGINS"):
             options["cors_origins"] = tuple(item.strip() for item in origins.split(","))
-        for key in ("token_minutes", "login_attempts", "login_window_seconds"):
+        for key in ("token_minutes", "login_attempts", "login_window_seconds", "upload_max_bytes", "upload_max_rows"):
             if (value := values.get("STRATUM_" + key.upper())) is not None:
                 options[key] = value
         return cls(

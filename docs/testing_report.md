@@ -1,5 +1,62 @@
 # Testing plan and evidence ledger
 
+## Phase 4.3.2 automated verification
+
+On November 29, 2026 the complete suite ran in `.venv-app` with the trusted
+1.0.0 bundle. It reported **85 passed, zero failed or skipped, 2 warnings
+in 10.65 seconds**. This includes the prior 57 tests and 28 new cases.
+Both warnings are the existing Starlette test-client deprecations.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short
+.\.venv-app\Scripts\python.exe -m pip check
+```
+
+| Check | Observed outcome |
+|---|---|
+| Genuine numerical comparison | Extracted 20 distinct historical source wafers in source order. Each format (original title/semicolon/SPC and prediction-only/comma) used one batch inference call. All 20 rows in each matched individual inference exactly for both properties, equipment and the complete warnings object. |
+| Scientific separation and persistence | The inference frame contained exactly the 111 canonical columns in order. Stored sensor JSON, equipment, source identifiers, timestamps, slot, relationships and warning objects were checked against source or engine output. Each upload created 1 job, 20 wafers, 20 predictions and 0 measurements. |
+| Identity, access and recovery | Identical concurrent uploads yielded 201 and 200 with identical response bodies and a single inference call. Replaying with the engine offline succeeded. Changed bytes/options or the same source under another key returned 409. Foreign job lookup gave 404. Lookup of a synthetic failed job limited its 60 diagnostic entries to 50 safe messages and indicated truncation. Anonymous requests to all four routes gave 401. |
+| CSV and transport failures | Synthetic cases exercised missing/duplicate/extra columns, field counts, quoting, encoding, timestamps, invalid/nonfinite numerics, duplicate wafer IDs, null sensors/equipment, BOM, unknown equipment, file and row limits, chunked oversize and incomplete multipart. A quoted multiline lot retained its text and one-based row position. A stray quote in the following row returned the correct diagnostic. Detailed diagnostics stopped at 50 and suppressed raw invalid cell values. |
+| Atomicity and availability | A synthetic prediction constraint violation left zero job, wafer, prediction and measurement rows. Retrying the key succeeded. The unavailable model and occupied shared inference slot returned separate 503 codes. |
+| Schema and dependencies | The guarded PostgreSQL fixture tested the migration round trip and Alembic metadata comparison on `stratum_test` at `0002_batch_metadata`. `pip check` reported `No broken requirements found.` |
+
+The first expanded run reported a teardown error and two subsequent failures:
+the limit-test fixture removed shared app-state settings during cleanup. Restoring
+the underlying state entries corrected the fixture. Generated historical and
+prediction-only CSVs are Git-ignored. Test accounts, modified CSVs and injected
+failures are synthetic.
+
+### Final pre-commit rerun
+
+The same pytest command passed **85 tests in 12.17 seconds**, with zero
+failures, zero skips and the same two test-client deprecation warnings.
+The streaming guard returned 413 for an unfinished file as soon as file
+bytes exceeded the configured cap, even below the multipart envelope cap.
+The migration test carried a synthetic single-wafer job, wafer and prediction
+from `0001_backend` to `0002_batch_metadata`. Existing IDs, relationships,
+APC JSON, equipment and prediction values survived, and the added metadata
+columns were null. Alembic detected no pending operations on `stratum_test`.
+The bundle manifest and seven file digests matched the evidence at `df3cd29`.
+
+## Phase 4.3.2 manual verification
+
+The user executed these checks against the local application and independently
+verified the resulting PostgreSQL records. These observations are separate from
+the automated `stratum_test` run.
+
+| Check | User-observed result |
+|---|---|
+| Setup | Application migration reached `0002_batch_metadata` (head). The backend readiness check and Swagger passed. Both genuine 20-wafer subsets were generated. |
+| Upload and replay | The historical upload returned 201 and its identical keyed retry returned 200 with an identical response. Job `b7f3d172-b1f3-46ba-9cd8-f56e5f8d3fab` succeeded with 20 records, 20 succeeded and 0 failed. |
+| Direct inference | Both predictions and the complete warning object matched direct individual inference for every row. The stored model version was `1.0.0`. |
+| Predicted ranges | Mean thickness ranged from `150.79783630371094` to `153.83839416503906`. Mean resistance ranged from `0.002854985184967518` to `0.0029088386800140142`. Both use dataset units. All 20 predictions carried heuristic input warnings. The warning semantics exclude calibrated uncertainty and quality-failure classification. |
+| PostgreSQL persistence | One batch job, 20 wafers, 20 predictions and zero measurement records. Each wafer stored exactly 110 APC JSONB fields and a separate equipment value. Source wafer identities, batch timestamps and slot were preserved. Queries after `COMMIT` without a new owner scope returned zero visible rows. |
+| Rejected synthetic CSV | HTTP 422 with `csv_validation_error`. Row 3, column `AMPS_TARGET_20_90_DELTA_DEP1`, code `invalid_number`, and `truncated=false`. Database totals stayed at 2 jobs, 21 wafers, 21 predictions and 0 measurements. |
+| Schema and template | Both endpoints returned 200. The template returned `text/csv` with attachment filename `stratum-inputs.csv`, 111 unique expected columns including equipment, zero missing or extra columns and zero data rows. |
+
+[PowerShell walkthrough](api_contracts.md#verify-a-genuine-csv-upload-with-powershell)
+
 ## Phase 4.3.1 automated verification
 
 On November 29, 2026, the full suite on Windows with `.venv-app`, the trusted
@@ -87,7 +144,7 @@ Notebook 17 and [model serialization evidence](../ml/results/model_serialization
 
 ## Pending application verification
 
-- Remaining Phase 4.3 work includes history and cross-owner HTTP lookups, list filtering, malformed CSV and size limits, batch ordering and atomicity, measurement attachment, and explanations from stored inputs and the matching bundle.
+- Remaining Phase 4.3 work includes wafer history and cross-owner wafer lookups, list filtering, measurement attachment, and explanations from stored inputs and the matching bundle.
 - Later gates. Verify analytics denominators and missing groups, browser workflows and error states, replay repeat/resume, container startup, and independent inference in the deployment environment.
 
 ## LLM evaluation protocol

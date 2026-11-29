@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import DatabaseSettings
 
-SCHEMA_REVISION = "0001_backend"
+SCHEMA_REVISION = "0002_batch_metadata"
 
 
 def make_engine(settings: DatabaseSettings):

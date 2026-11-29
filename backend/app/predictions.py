@@ -1,14 +1,12 @@
 """Authenticated, transactional single-wafer predictions."""
 
-import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ml.inference import InputValidationError
@@ -16,7 +14,7 @@ from ml.inference import InputValidationError
 from .auth import get_current_user
 from .db import owner_transaction
 from .errors import ApiError, ErrorResponse
-from .ingestion import IdempotencyConflict, get_or_create_job, source_record_key
+from .ingestion import flush_wafers, get_or_create_job, payload_digest, request_key, source_record_key
 from .models import Prediction, User, Wafer
 from .prediction_schemas import (
     INTERPRETATION, InferenceResult, PredictionRequest, PredictionResponse,
@@ -71,23 +69,17 @@ def predict(
     user: Annotated[User, Depends(get_current_user)],
     idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
 ) -> PredictionResponse:
-    if idempotency_key is not None and (not idempotency_key.strip() or "\x00" in idempotency_key):
-        raise ApiError(422, "validation_error", "Invalid Idempotency-Key")
+    key = request_key(idempotency_key)
     metadata = body.source_metadata
     try:
         source_key = source_record_key(namespace=metadata.namespace, wafer_id=metadata.source_wafer_id)
     except ValueError:
         raise ApiError(422, "validation_error", "Invalid source wafer identity") from None
-    canonical = json.dumps(body.model_dump(mode="json"), sort_keys=True, allow_nan=False)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    digest = payload_digest(body.model_dump(mode="json"))
     with owner_transaction(request.app.state.sessions, user.id) as session:
-        try:
-            job, created = get_or_create_job(
-                session, owner_id=user.id, source_type="manual",
-                idempotency_key=idempotency_key or str(uuid4()), payload_sha256=digest,
-            )
-        except IdempotencyConflict:
-            raise ApiError(409, "idempotency_conflict", "Key already used for a different request") from None
+        job, created = get_or_create_job(
+            session, owner_id=user.id, source_type="manual", idempotency_key=key, payload_sha256=digest,
+        )
         if not created:
             response.status_code = 200
             return stored_result(session, user.id, job.id)
@@ -99,12 +91,7 @@ def predict(
             **metadata.model_dump(exclude={"namespace"}),
         )
         session.add(wafer)
-        try:
-            session.flush()
-        except IntegrityError as error:
-            if getattr(getattr(error.orig, "diag", None), "constraint_name", None) == "uq_wafers_owner_source":
-                raise ApiError(409, "source_conflict", "Source wafer already recorded") from None
-            raise
+        flush_wafers(session)
 
         # FastAPI runs this synchronous transaction and bounded inference in a worker thread.
         try:

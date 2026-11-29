@@ -1,5 +1,6 @@
 """Source identity and idempotent job creation for future ingestion routes."""
 
+import hashlib
 import json
 import re
 from uuid import UUID, uuid4
@@ -7,12 +8,37 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from .models import IngestionJob
+from .errors import ApiError
 
 
-class IdempotencyConflict(Exception):
+def payload_digest(payload: dict) -> str:
+    canonical = json.dumps(payload, sort_keys=True, allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def request_key(value: str | None) -> str:
+    if value is not None and (not value.strip() or "\x00" in value):
+        raise ApiError(422, "validation_error", "Invalid Idempotency-Key")
+    return value or str(uuid4())
+
+
+def flush_wafers(session: Session) -> None:
+    try:
+        session.flush()
+    except IntegrityError as error:
+        if getattr(getattr(error.orig, "diag", None), "constraint_name", None) == "uq_wafers_owner_source":
+            raise ApiError(409, "source_conflict", "Source wafer already recorded") from None
+        raise
+
+
+class IdempotencyConflict(ApiError):
     """The same owner already used this key for a different request."""
+
+    def __init__(self):
+        super().__init__(409, "idempotency_conflict", "Key already used for a different request")
 
 
 def source_record_key(

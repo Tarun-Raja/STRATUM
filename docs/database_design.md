@@ -9,6 +9,14 @@ payload digest for owner-scoped retries. File identities retain the original
 one-based data-row number. The migration downgrade is restricted to the
 dedicated test database and role.
 
+Phase 4.3.2 adds revision `0002_batch_metadata` over `0001_backend`.
+Three nullable wafer columns preserve fields present in the original AlCu
+header: `batchstart` and `batchend` (timestamps without time zone), and
+`slot` (source text). Existing wafers require no backfill. The 110 APC
+values stay in `apc_inputs`, with equipment in its own column. Uploads
+store a SHA-256 of the exact file bytes and one-based data-row positions.
+Only successful upload jobs are retained. Rejected batches leave no rows.
+
 Use UUID primary keys, UTC ingestion timestamps, foreign keys, Alembic migrations and JSONB for sparse APC fields. Source manufacturing timestamps are naive as supplied unless documented otherwise. All user-owned resources scoped to authenticated owner. No hardcoded credentials.
 
 | Table | Essential columns / constraints |

@@ -1,6 +1,7 @@
 """Process-local lifecycle for the fixed, trusted model bundle."""
 
 import logging
+from contextlib import contextmanager
 from threading import BoundedSemaphore, Lock
 
 from anyio import to_thread
@@ -43,15 +44,24 @@ class ModelRuntime:
     def ready(self) -> bool:
         return self.engine is not None
 
-    def predict_one_sync(self, inputs):
+    @contextmanager
+    def inference_slot(self):
         if self.engine is None:
             raise ApiError(503, "model_unavailable", "Trusted model unavailable")
         if not self._inference_slot.acquire(blocking=False):
             raise ApiError(503, "model_busy", "Inference capacity is in use")
         try:
-            return self.engine.predict_one(inputs)
+            yield self.engine
         finally:
             self._inference_slot.release()
+
+    def predict_one_sync(self, inputs):
+        with self.inference_slot() as engine:
+            return engine.predict_one(inputs)
+
+    def predict_batch_sync(self, frame):
+        with self.inference_slot() as engine:
+            return engine.predict_batch(frame)
 
     async def predict_one(self, inputs):
         return await to_thread.run_sync(self.predict_one_sync, inputs)

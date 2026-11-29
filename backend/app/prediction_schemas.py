@@ -16,9 +16,11 @@ class StrictObject(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
-APC_FEATURES = json.loads(
+PORTABLE_SCHEMA = json.loads(
     (ROOT / "ml/results/inference_schema.json").read_text(encoding="utf-8")
-)["apc_features"]
+)
+APC_FEATURES = PORTABLE_SCHEMA["apc_features"]
+MODEL_COLUMNS = PORTABLE_SCHEMA["required_columns"]
 Sensor = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 Text = Annotated[str, StringConstraints(strict=True, pattern=r"^[^\x00]*$")]
 Equipment = Annotated[Text, Field(max_length=255)]
@@ -81,11 +83,15 @@ class InputWarnings(StrictObject):
     calibrated_uncertainty: Literal[False]
 
 
-class PredictedRecord(StrictObject):
-    row_index: Literal[0]
+class BatchRecord(StrictObject):
+    row_index: Annotated[int, Field(ge=0)]
     equipment: str | None
     predictions: Properties
     warnings: InputWarnings
+
+
+class PredictedRecord(BatchRecord):
+    row_index: Literal[0]
 
 
 # These fixed parts of the v1.0.0 envelope are checked on creation and
@@ -93,11 +99,16 @@ class PredictedRecord(StrictObject):
 INTERPRETATION = "Virtual metrology estimates for engineering review; not wafer acceptance decisions."
 
 
-class InferenceResult(StrictObject):
+class BatchInferenceResult(StrictObject):
     model_version: Literal["1.0.0"]
-    record_count: Literal[1]
+    record_count: Annotated[int, Field(ge=1)]
     output_scale: Literal["dataset_units"]
     interpretation: Literal[INTERPRETATION]
+    records: list[BatchRecord]
+
+
+class InferenceResult(BatchInferenceResult):
+    record_count: Literal[1]
     records: Annotated[list[PredictedRecord], Field(min_length=1, max_length=1)]
 
 
