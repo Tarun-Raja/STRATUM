@@ -5,10 +5,21 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, JsonValue
 from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    details: JsonValue
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
 
 
 class ApiError(Exception):
@@ -37,10 +48,15 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, error: RequestValidationError):
-        details = [
-            {"location": item["loc"], "type": item["type"]}
-            for item in error.errors()[:50]
-        ]
+        details = []
+        for item in error.errors()[:50]:
+            location = item["loc"]
+            detail = {"location": location, "type": item["type"]}
+            if location[:2] == ("body", "inputs"):
+                detail["row_index"] = 0
+                if len(location) > 2:
+                    detail["column"] = location[2]
+            details.append(detail)
         return error_response(422, "validation_error", "Request validation failed", details=details)
 
     @app.exception_handler(HTTPException)

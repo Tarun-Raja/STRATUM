@@ -43,7 +43,7 @@ class ModelRuntime:
     def ready(self) -> bool:
         return self.engine is not None
 
-    def _predict_one(self, inputs):
+    def predict_one_sync(self, inputs):
         if self.engine is None:
             raise ApiError(503, "model_unavailable", "Trusted model unavailable")
         if not self._inference_slot.acquire(blocking=False):
@@ -54,7 +54,7 @@ class ModelRuntime:
             self._inference_slot.release()
 
     async def predict_one(self, inputs):
-        return await to_thread.run_sync(self._predict_one, inputs)
+        return await to_thread.run_sync(self.predict_one_sync, inputs)
 
 
 runtime = ModelRuntime()

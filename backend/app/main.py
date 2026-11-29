@@ -16,6 +16,7 @@ from .config import Settings
 from .db import SCHEMA_REVISION, make_engine
 from .errors import ApiError, InternalErrorMiddleware, install_error_handlers
 from .model_runtime import runtime
+from .predictions import router as prediction_router
 
 
 class LiveStatus(BaseModel):
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             app.state.sessions = sessionmaker(db)
             app.state.auth = await to_thread.run_sync(Auth, settings)
+            app.state.runtime = runtime
             await to_thread.run_sync(runtime.load)
             yield
         finally:
@@ -47,9 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(InternalErrorMiddleware)
     app.add_middleware(
         CORSMiddleware, allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"],
+        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
     app.include_router(auth_router)
+    app.include_router(prediction_router)
 
     @app.get("/health/live")
     def live() -> LiveStatus:

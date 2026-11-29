@@ -107,7 +107,7 @@ class Prediction(Base):
     model_version: Mapped[str] = mapped_column(String(32))
     mean_thickness: Mapped[float] = mapped_column(Double)
     mean_resistance: Mapped[float] = mapped_column(Double)
-    warnings: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    warnings: Mapped[dict | list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

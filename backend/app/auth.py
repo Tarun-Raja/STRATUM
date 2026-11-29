@@ -120,16 +120,18 @@ class Auth:
 
 
 def get_current_user(
-    request: Request, session: SessionDependency,
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> User:
     if credentials is None:
         raise unauthorized("Bearer authentication required")
     user_id = request.app.state.auth.subject(credentials.credentials)
-    user = session.get(User, user_id)
-    if user is None or not user.active:
-        raise unauthorized("Invalid or expired token")
-    return user
+    # Release the lookup connection before a route opens its owner transaction.
+    with request.app.state.sessions() as session:
+        user = session.get(User, user_id)
+        if user is None or not user.active:
+            raise unauthorized("Invalid or expired token")
+        return user
 
 
 @router.post("/register", status_code=201)
