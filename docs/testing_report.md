@@ -1,5 +1,58 @@
 # Testing plan and evidence ledger
 
+## Phase 4.3.3 automated verification
+
+On November 29, 2026, the complete suite ran against local PostgreSQL using
+the trusted 1.0.0 bundle. It reported **111 passed, zero failed or skipped,
+2 warnings in 11.82 seconds**. This includes the 85 existing cases and 26 new
+cases. Both warnings are the existing TestClient deprecations.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short
+.\.venv-app\Scripts\python.exe -m pip check
+.\.venv-app\Scripts\python.exe -m alembic -c backend/alembic.ini heads
+```
+
+| Check | Observed outcome |
+|---|---|
+| Pagination and filters | Synthetic fixtures verified default and maximum page sizes, empty and out-of-range pages, totals under combined filters, inclusive lower and exclusive upper manufacturing time bounds, null manufacturing metadata, stable UUID tie-breaks, latest prediction selection and structured validation errors. SQL instrumentation confirmed the count and wafer page share one statement and the list omits APC JSON. |
+| Ownership and availability | All three routes returned 401 without authentication. Two synthetic accounts verified list, counts, equipment/date/job filters and identical 404 bodies for unknown and foreign wafer UUIDs. Wafer list and detail succeeded with the model runtime disabled. Current model returned structured 503 with the engine absent. |
+| Persistence and scientific separation | A historical fixture prediction created in the test database round-tripped through the detail API with all 111 canonical inputs, both estimates and full warnings. Synthetic records verified version ordering, legacy warning arrays, nullable metadata, empty measurements and retrieval of an existing physical measurement with provenance. |
+| Evidence projection | The current model response matched genuine bundle input columns, configurations, sample count, metrics, baseline comparisons, bootstrap intervals and top global attribution features. It excluded injected private metadata and succeeded while the inference slot was occupied. The manifest and all seven artifact digests matched the committed serialization evidence. |
+| Database and dependencies | The shared guard verified database `stratum_test` and non-privileged role `stratum_test_app` for every database integration test. The suite exercised the migration round trip, additive upgrade with persisted data and Alembic schema comparison. Alembic listed `0002_batch_metadata (head)`. `pip check` reported `No broken requirements found.` |
+
+The initial focused run passed 23 cases and failed two test assertions that
+expected a UTC string. The database returned equivalent instants with the
+session timezone offset. The final tests compare timezone-aware instants.
+
+The closure rerun of the complete suite reported **111 passed, zero failed
+or skipped, 2 warnings in 12.10 seconds**. Both warnings were the same
+TestClient deprecations. The trusted bundle manifest and all seven file
+digests matched the committed evidence again.
+
+The interactive [PowerShell 7 walkthrough](api_contracts.md#verify-existing-wafer-records-with-powershell-7)
+passed a syntax check. Automated tests used the dedicated test database.
+
+## Phase 4.3.3 live verification
+
+The user verified the local backend with the existing demonstration account
+and inspected the exported JSON. These observations are separate from the
+automated `stratum_test` run.
+
+| Check | User-observed result |
+|---|---|
+| Readiness and wafer counts | Database and model ready. The unfiltered list contained 21 wafers. The historical job filter returned 20 and the manual job filter returned 1. |
+| Pagination and list projection | The first two tested pages contained five records each and the final page contained one, with no overlap. The unfiltered export contained 21 unique IDs in descending `created_at` and UUID order and omitted APC snapshots. |
+| Equipment | The `equipment_13` filter returned six. A nonexistent equipment value returned a successful empty response. Export distribution was `equipment_1` 6, `equipment_13` 6, `equipment_14` 4, `equipment_2` 3, and `equipment_9` 2. |
+| Detail and persistence | Wafer `a2d3b4a7-627e-4ebc-b602-df39959f52be` (source `V612558718`, row 17, `equipment_1`) had all 111 canonical input names, 36 missing APC values, one prediction, and zero physical measurements. Shared metadata, prediction ID, and both property values agreed between list and detail. Stored estimates were thickness `150.79783630371094` and resistance `0.0029088386800140142` in dataset units. |
+| Input warnings | Elevated missingness appeared on 21 of 21 wafers and extreme sensor values on 8 of 21. These are input diagnostics. |
+| HTTP errors | An unknown wafer returned 404. Invalid pagination and an invalid date range returned 422. Each of the three new routes returned 401 without authentication. |
+| Model information | Version `1.0.0`, `dataset_units`, and 1,042 reserved chronological test observations. The final metrics and reference baseline improvements agreed with frozen research results. Aggregate bootstrap intervals and scientific limitations were present. Global TreeSHAP described the final refitted models on 4,165 eligible development observations. |
+
+The response exports are under Git-ignored `data/processed/`. The
+[PowerShell 7 walkthrough](api_contracts.md#verify-existing-wafer-records-with-powershell-7)
+can be repeated with the same records.
+
 ## Phase 4.3.2 automated verification
 
 On November 29, 2026 the complete suite ran in `.venv-app` with the trusted
@@ -144,7 +197,7 @@ Notebook 17 and [model serialization evidence](../ml/results/model_serialization
 
 ## Pending application verification
 
-- Remaining Phase 4.3 work includes wafer history and cross-owner wafer lookups, list filtering, measurement attachment, and explanations from stored inputs and the matching bundle.
+- Remaining Phase 4.3 work includes measurement attachment and explanations from stored inputs and the matching bundle.
 - Later gates. Verify analytics denominators and missing groups, browser workflows and error states, replay repeat/resume, container startup, and independent inference in the deployment environment.
 
 ## LLM evaluation protocol

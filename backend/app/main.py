@@ -16,8 +16,10 @@ from .batch import router as batch_router
 from .config import Settings
 from .db import SCHEMA_REVISION, make_engine
 from .errors import ApiError, InternalErrorMiddleware, install_error_handlers
+from .model_information import router as model_information_router
 from .model_runtime import runtime
 from .predictions import router as prediction_router
+from .wafers import router as wafer_router
 
 
 class LiveStatus(BaseModel):
@@ -57,6 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(prediction_router)
     app.include_router(batch_router)
+    app.include_router(wafer_router)
+    app.include_router(model_information_router)
 
     @app.get("/health/live")
     def live() -> LiveStatus:

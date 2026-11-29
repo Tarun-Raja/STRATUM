@@ -1,7 +1,7 @@
 # REST API v1
 
 The implemented routes cover health, authentication, single-wafer prediction,
-batch CSV ingestion, job lookup and the portable model input contract.
+batch CSV ingestion, job lookup, wafer exploration and the model contracts.
 Registration returns `{id}` and requires a 12–128 character password.
 Login returns `{access_token, token_type, expires_in}` and may return
 `429` with `Retry-After`. The current-user route returns `{id, email, active,
@@ -20,8 +20,138 @@ All protected endpoints require authenticated owner. Use JSON except multipart u
 | POST /api/v1/predictions | create one persisted prediction (201) or return an identical keyed result (200) |
 | POST /api/v1/ingestion | upload one CSV file, return the job and ordered predictions (201 or 200 on keyed replay) |
 | GET /api/v1/jobs/{id} | own job ID, source type, status, record/success/failure counts and bounded error summary |
+| GET /api/v1/wafers | paginated and filtered owned wafers with the latest stored prediction |
+| GET /api/v1/wafers/{id} | one owned wafer, canonical inputs, prediction history and existing measurements |
+| GET /api/v1/models/current | trusted loaded model's input contract, configuration and aggregate evidence |
 | GET /api/v1/models/schema | portable JSON input schema for model 1.0.0 |
 | GET /api/v1/models/template | downloadable header-only UTF-8 CSV in canonical model column order |
+
+## Wafer Explorer and current model (Phase 4.3.3)
+
+The three GET routes require a bearer token. The wafer routes read persisted
+records and remain available during a model outage.
+
+### GET /api/v1/wafers
+
+| Query parameter | Contract |
+|---|---|
+| `limit` | Integer from 1 to 200, default 50. |
+| `offset` | Integer from 0 to 2,147,483,647, default 0. |
+| `equipment` | Optional exact, case-sensitive stored equipment value, 1–255 characters. Omission includes null equipment. |
+| `job_id` | Optional ingestion job UUID. Unknown and other-owner jobs return an empty page. |
+| `runstart_from` | Optional inclusive manufacturing run start. |
+| `runstart_before` | Optional exclusive manufacturing run start. |
+
+Supply time bounds as local `YYYY-MM-DDTHH:MM:SS`, optionally with one to six
+fractional second digits. Source timezone is unverified, so date-only values,
+offsets and `Z` are rejected. Combine filters with AND. Run starts with null
+values are included when neither time bound is supplied and excluded when
+either is supplied. If both bounds are present, the lower bound must precede
+the upper bound.
+
+The 200 body is `{items, total, limit, offset, output_scale}`.
+`total` counts all matching owned wafers before pagination in the same database
+snapshot. Results sort by `created_at` descending, then `id` descending.
+No matches or an offset past the end gives an empty `items` array. Repeated
+page requests can see newly ingested rows.
+
+Each item has UUIDs `id` and `job_id`, the stored `source_record_key`,
+nullable `source_wafer_id`, `source_row`, `lot`, `bat_id`, `equipment`,
+`machine`, `slot`, `batchstart`, `batchend`, `runstart`, `runend`, and
+the timezone-aware storage timestamp `created_at`. The four manufacturing
+timestamps have no timezone suffix. Input snapshots are available in detail.
+
+`latest_prediction` is null when absent. Otherwise it contains prediction
+UUID `id`, `model_version`, `created_at`, `predictions` with
+`mean_thickness` and `mean_resistance`, and `warnings` with `has_warning`
+and `codes`. The selected prediction has the greatest `created_at`, then
+the greatest `id` on a tie. Legacy array warning payloads have null values
+for both summary fields.
+
+### GET /api/v1/wafers/{id}
+
+`id` is a wafer UUID. The 200 body has the same stored wafer fields,
+`output_scale`, and the following collections and inputs.
+
+| Field | Contract |
+|---|---|
+| `inputs` | The canonical 110 APC fields plus `equipment`, reconstructed from stored sensor JSON and the equipment column. Absent canonical sensors are returned as null. |
+| `prediction_history` | All stored versions ordered by `created_at` descending, then `id` descending. Each entry has the same fields as the list summary with the full stored warnings payload, including all four warning counters and `calibrated_uncertainty: false` for current ingestion. Legacy arrays are preserved. |
+| `measurements` | Existing physical records ordered by `received_at` descending, then `id` descending. Each has `id`, `job_id`, `mean_thickness`, `mean_resistance`, `thickness_quality`, `resistance_quality`, `stable_state`, `thickness_points`, `resistance_points`, `resistivity_points`, `received_at`, and `provenance`. The current schema allows at most one measurement per wafer. |
+
+Empty histories are arrays. The `dataset_units` output scale applies to
+predictions. Measured fields retain their stored values and provenance.
+Warnings are heuristic flags for reviewing model inputs.
+
+### GET /api/v1/models/current
+
+No query parameters. The 200 response uses only the verified bundle loaded
+at startup. Its fields are:
+
+| Field | Contract |
+|---|---|
+| `model_version`, `targets`, `output_scale`, `physical_unit_verified` | Loaded version, regression target names, `dataset_units` and `false`. |
+| `input_requirements` | `required_columns` in canonical order, `apc_feature_count`, `apc_values` (`finite_number_or_null`), `equipment_values` (`string_or_null`), `unknown_equipment_policy`, `all_apc_missing_policy`, `unexpected_columns_policy`, `numeric_string_policy`, `duplicate_columns_policy`, and `missing_columns_policy`. |
+| `target_configurations` | Per target, `name`, `algorithm`, `include_equipment`, `input_columns` and `missing_strategy`. |
+| `final_evaluation` | Reserved chronological test `partition`, `sample_count`, and per-target `metrics` with `mae`, `rmse`, `r2`, `mape_percent`, `bias` (prediction minus measured value) and `non_positive_predictions`. Per-target `reference_baselines` have `name`, `mae` and `mae_improvement_percent`. |
+| `final_evaluation.bootstrap` | Aggregate evaluation metric intervals or null. Includes `scope`, `primary_cluster`, `method`, `repetitions`, `confidence_level`, and candidate/reference `intervals` with `target`, `model`, `metric`, `point_estimate`, `lower`, `upper`, `valid_replicates` and `clusters`. The intervals describe aggregate test metrics conditional on the fitted models and resampling assumptions. |
+| `global_explainability` | Aggregate development-population attribution or null. Includes `population`, `sample_count`, `method`, `interpretation_warning`, and up to ten published `top_features` per target. Each has `feature`, `mean_absolute_contribution`, `mean_signed_contribution` and `relative_importance_percent`. Contributions use dataset units and describe fitted model behavior. |
+| `intended_use`, `prediction_time`, `limitations` | Academic engineering review, intended timing subject to operational verification, and limitations from the frozen evaluation. |
+
+For version 1.0.0, `global_explainability` comes from Notebook 17's
+final-refit TreeSHAP artifact, computed on 4,165 eligible combined development
+records. The limitation referring to Notebook 15 applies to that earlier
+study, which fitted models on the original training partition and explained
+834 original validation records.
+
+All three routes use the shared structured error body. Authentication gives
+`401 unauthorized`. Invalid wafer parameters or UUIDs give `422
+validation_error`. Unknown and other-owner wafer IDs give the same `404
+not_found`. An unloaded model gives `503 model_unavailable` on model
+information. Database connection failures give `503 database_unavailable`
+and unexpected failures give `500 internal_error`.
+
+### Verify existing wafer records with PowerShell 7
+
+Run against the configured local backend with the existing demonstration
+account. The walkthrough uses the existing 21 wafers and the 20-wafer
+historical job. The login issues a token and each remaining request reads
+existing records. [Live verification results](testing_report.md#phase-433-live-verification)
+
+```powershell
+& {
+    $base = 'http://127.0.0.1:8000'
+    $credential = Get-Credential -Message 'Enter your existing STRATUM email and password'
+    if (-not $credential) { throw 'Login cancelled' }
+    try {
+        $login = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body (
+            @{ email = $credential.UserName; password = $credential.GetNetworkCredential().Password } | ConvertTo-Json
+        )
+        $headers = @{ Authorization = "Bearer $($login.access_token)" }
+        $job = 'b7f3d172-b1f3-46ba-9cd8-f56e5f8d3fab'
+        $page = Invoke-RestMethod "$base/api/v1/wafers" -Headers $headers
+        $batch = Invoke-RestMethod "$base/api/v1/wafers?job_id=$job&limit=5&offset=5" -Headers $headers
+        if ($page.total -ne 21 -or $batch.total -ne 20 -or $batch.items.Count -ne 5) { throw 'Unexpected wafer counts' }
+        $item = $batch.items[0]
+        $detail = Invoke-RestMethod "$base/api/v1/wafers/$($item.id)" -Headers $headers
+        if ($detail.job_id -ne $job -or @($detail.inputs.PSObject.Properties).Count -ne 111 -or
+            $detail.prediction_history.Count -ne 1 -or $detail.measurements.Count -ne 0) { throw 'Unexpected wafer detail' }
+        $saved = $detail.prediction_history[0]
+        if ($saved.id -ne $item.latest_prediction.id -or
+            $saved.predictions.mean_thickness -ne $item.latest_prediction.predictions.mean_thickness -or
+            $saved.predictions.mean_resistance -ne $item.latest_prediction.predictions.mean_resistance) { throw 'Prediction mismatch' }
+        $model = Invoke-RestMethod "$base/api/v1/models/current" -Headers $headers
+        if ($model.model_version -ne $saved.model_version -or $model.output_scale -ne 'dataset_units') { throw 'Unexpected model' }
+        [pscustomobject]@{
+            wafers = $page.total; historical_wafers = $batch.total; wafer = $detail.id
+            prediction_versions = $detail.prediction_history.Count; measurements = $detail.measurements.Count
+            model_version = $model.model_version; evaluation_samples = $model.final_evaluation.sample_count
+        }
+    } finally {
+        Remove-Variable credential, login, headers -ErrorAction SilentlyContinue
+    }
+}
+```
 
 ## Single-wafer prediction (Phase 4.3.1)
 
@@ -191,9 +321,6 @@ interpretation. It needs the local 1.0.0 bundle.
 
 | Method/path | Contract |
 |---|---|
-| GET /api/v1/models/current | engine.get_model_information(), expose only safe metadata |
-| GET /api/v1/wafers | paginated filters date/equipment/job |
-| GET /api/v1/wafers/{id} | inputs, prediction, warnings, optional measurements |
 | GET /api/v1/wafers/{id}/explanation?top_n=10 | persisted input, matching bundle version -> actual explanation |
 | POST /api/v1/wafers/{id}/measurement | optional measured fields and provenance, attach after prediction |
 | GET /api/v1/analytics/{overview,quality,equipment} | owned data, counts and denominators, filters, null unavailable metrics |
