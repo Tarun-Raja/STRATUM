@@ -231,8 +231,15 @@ def test_detail_history_measurements_and_outage(client, seed, monkeypatch):
         "thickness_points": [150, None], "resistance_points": None, "resistivity_points": None,
         "received_at": received_at, "provenance": {"source": "synthetic-test"},
     }]
+    comparison, = detail["measurement_comparisons"]
+    assert comparison["prediction_id"] == str(prediction_ids[0])
+    assert comparison["model_version"] == "synthetic-0"
+    assert comparison["measurement_id"] == str(measurement_id)
+    assert comparison["mean_thickness"]["signed_residual"] == 1
+    assert comparison["mean_resistance"] is None
     empty = client.get(f"{WAFERS}/{wafers[2]}", headers=headers).json()
     assert empty["prediction_history"] == empty["measurements"] == []
+    assert empty["measurement_comparisons"] == []
     assert all(empty[field] is None for field in ("runstart", "runend", "batchstart", "batchend", "source_wafer_id", "equipment"))
     assert empty["inputs"] == dict.fromkeys(inputs)
     assert client.get(WAFERS, headers=headers).status_code == 200

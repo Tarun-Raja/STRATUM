@@ -1,5 +1,102 @@
 # Testing plan and evidence ledger
 
+## Phase 4.3.5 automated verification
+
+The complete regression run reported **194 passed in 21.36 seconds**, with
+zero failures or skips and the two existing TestClient deprecation warnings.
+The suite includes 53 new measurement cases and all 22 original ML inference
+tests. Test accounts, synthetic observations and injected faults were kept
+separate from the genuine AlCu source observations.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short
+.\.venv-app\Scripts\python.exe -m pip check
+.\.venv-app\Scripts\python.exe -m alembic -c backend/alembic.ini heads
+.\.venv-app\Scripts\python.exe -m scripts.extract_measurement --wafer-id V612558718
+```
+
+| Check | Observed outcome |
+|---|---|
+| Request validation and access | Tests exercised strict positive finite means, both partial forms, null and missing values, disallowed JSON types and extra or duplicate fields, provenance shape and timestamp bounds, historical identity mismatch, invalid UUIDs and bearer authentication. Foreign and unknown wafers gave the same 404. Forced RLS and both measurement composite foreign keys protected cross-owner records and associations. |
+| Atomicity and retries | Matched keys returned identical results. Changed content, changed wafer and cross-operation key reuse conflicted. Concurrent POSTs synchronized at the database insert and left one observation for both matching and different keys. A failed insert after claiming a job rolled back both records, and a retry with the same key succeeded. A partial observation blocked later extension. |
+| Comparison integrity | Tests exercised positive, negative and zero residuals, both absolute errors, percentage error, overflow to a null percentage, and legacy invalid measured means. Reads handled missing targets and missing predictions. Tests checked both latest-prediction ordering keys, exact prediction identity and version, a later prediction, and legacy response fields. Attachment and detail worked during a simulated model outage using persisted inputs and predictions. |
+| Genuine source | Exact CSV extraction found `V612558718` with measured means `150.17160998495598` and `0.0029236149535607`, in dataset units. The test uploaded genuine historical source rows to `stratum_test`, resolved the persisted source identity, attached both observations from that row as one record, and independently checked both target comparisons against the persisted `1.0.0` prediction. No measurement event time was supplied. |
+| Database and dependencies | All PostgreSQL integration tests verified `stratum_test` and the non-privileged `stratum_test_app` identity. The shared fixture passed the guarded migration round trip and upgrade with persisted data. The targeted rerun of `backend/tests/test_postgres.py::test_migration_roundtrip` reported `No new upgrade operations detected.` Head was `0002_batch_metadata`. `pip check` reported `No broken requirements found.` Phase 4.3.5 requires no migration or new dependencies. |
+| Protected evidence | All seven artifact SHA-256 hashes matched the baseline serialization evidence. The manifest hash matched its pre-change hash. Git showed no changes to the ML implementation, original inference tests, research notebooks, split manifest or dependency pins. |
+
+The first focused run encountered sandbox access errors for the trusted
+bundle and pytest's temporary directory. The first full run with access
+reported 193 passes and one test failure. The new genuine test now resolves
+the source wafer through persisted wafer metadata because the batch response
+contains only internal wafer IDs. The complete rerun passed.
+
+The December 1, 2026 closure run of the same regression command reported
+**194 passed in 26.71 seconds**, with zero failures or skips and the same two
+TestClient deprecation warnings. It included all 22 original inference tests.
+The PostgreSQL fixture verified `stratum_test` as `stratum_test_app` and ran
+Alembic schema comparison. `pip check` again reported no broken requirements.
+The targeted review confirmed owner filtering, atomic job and measurement
+persistence, duplicate handling under concurrency, prediction and APC snapshot
+preservation, null and arithmetic behavior, and model outage independence.
+The shared duplicate-JSON validator preserves single-prediction behavior.
+The trusted manifest and all seven artifact hashes matched their baselines.
+
+## Phase 4.3.5 live verification
+
+On December 1, 2026, the user confirmed database and model readiness and ran
+the [PowerShell walkthrough](api_contracts.md#live-verification-in-powershell-7)
+with the existing demonstration account. The source identity matched and the
+genuine historical attachment returned HTTP 201. The identical keyed retry
+returned HTTP 200 with identical response content. The zero-thickness request
+returned HTTP 422 `validation_error`. The original prediction history and
+canonical APC inputs matched their pre-attachment responses. Detail returned
+one measurement and one comparison with matching record identities, and all
+comparison assertions passed.
+
+| Evidence | Value |
+|---|---|
+| Source wafer | `V612558718` |
+| Persisted wafer | `a2d3b4a7-627e-4ebc-b602-df39959f52be` |
+| Prediction | `b2d06761-1d22-423f-bfb5-51dd5777e947`, model `1.0.0` |
+| Measurement | `281f5d06-53a7-4971-94b4-2243f178592a` |
+| Measurement job | `65cdeebb-6a7d-4bb6-855c-f86d54d40843` |
+| Idempotency key | `phase-435-V612558718-v1` |
+| Provenance | `infineon_alcu`, `apc_spc_AlCu_inputs_outputs.csv`, source wafer `V612558718`, `measured_at: null` |
+| Receipt time | `2026-12-01T02:05:25.330787+05:30` |
+| Comparison policy | `latest_persisted_prediction` |
+
+| Target | Predicted | Measured | Signed residual | Absolute error | APE |
+|---|---:|---:|---:|---:|---:|
+| Mean thickness | 150.79783630371094 | 150.17160998495598 | -0.6262263187549593 | 0.6262263187549593 | 0.4170071285895476% |
+| Mean resistance | 0.0029088386800140142 | 0.0029236149535607 | 0.000014776273546685936 | 0.000014776273546685936 | 0.5054110675104382% |
+
+Means and errors use `dataset_units`, with APE expressed as a percentage.
+Live residuals use measured minus predicted. Frozen research bias uses
+predicted minus measured. Both errors are below 1% for this single historical
+development observation. The comparison illustrates the API workflow. Held-out
+performance is evaluated on the reserved research test partition. Physical units
+remain unverified, and percentage errors provide neither an engineering
+acceptance classification nor a confidence score.
+
+Independent local verification read `data/processed/phase-435-measurement-V612558718.json`
+and `data/processed/phase-435-wafer-detail-V612558718.json` and matched the two
+measured means against the unique exact `wafer_id` row in the original AlCu CSV.
+It confirmed all identifiers, provenance, receipt time, 111 canonical input
+fields including 36 missing APC inputs, and all ten numeric comparison fields.
+`thickness_quality`, `resistance_quality`, `stable_state`, `thickness_points`,
+`resistance_points`, and `resistivity_points` were null. Both exports are Git-ignored.
+
+The user also ran read-only PostgreSQL queries using the demonstration account's
+transaction-local owner context. After the creation, retry and invalid request,
+the observed changes were one measurement job and one measurement.
+
+| Table | Before | After |
+|---|---:|---:|
+| `ingestion_jobs` | 2 | 3 |
+| `wafers` | 21 | 21 |
+| `predictions` | 21 | 21 |
+| `measurements` | 0 | 1 |
+
 ## Phase 4.3.4 automated verification
 
 The full regression suite reported **141 passed, zero failures or skips, and
@@ -304,7 +401,6 @@ Notebook 17 and [model serialization evidence](../ml/results/model_serialization
 
 ## Pending application verification
 
-- Remaining Phase 4.3 work includes physical metrology integration.
 - Later gates. Verify analytics denominators and missing groups, browser workflows and error states, replay repeat/resume, container startup, and independent inference in the deployment environment.
 
 ## LLM evaluation protocol

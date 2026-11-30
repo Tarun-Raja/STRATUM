@@ -1,5 +1,6 @@
 """Shared, redacted HTTP error responses."""
 
+import json
 import logging
 
 from fastapi import FastAPI, Request
@@ -29,6 +30,21 @@ class ApiError(Exception):
         self.code = code
         self.details = details
         self.headers = headers
+
+
+async def require_unique_json_keys(request: Request) -> None:
+    # FastAPI's parsed dictionary has already lost duplicate JSON member names.
+    def check_pairs(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ApiError(422, "validation_error", "Duplicate JSON member")
+        return obj
+
+    if raw := await request.body():
+        try:
+            json.loads(raw, object_pairs_hook=check_pairs)
+        except ValueError:
+            raise ApiError(422, "validation_error", "Invalid JSON body") from None
 
 
 def error_response(status, code, message, *, details=None, headers=None):

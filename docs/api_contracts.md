@@ -1,7 +1,7 @@
 # REST API v1
 
 The implemented routes cover health, authentication, single-wafer prediction,
-batch CSV ingestion, job lookup, wafer exploration and the model contracts.
+batch CSV ingestion, job lookup, wafer exploration, physical metrology and the model contracts.
 Registration returns `{id}` and requires a 12–128 character password.
 Login returns `{access_token, token_type, expires_in}` and may return
 `429` with `Retry-After`. The current-user route returns `{id, email, active,
@@ -21,7 +21,8 @@ All protected endpoints require authenticated owner. Use JSON except multipart u
 | POST /api/v1/ingestion | upload one CSV file, return the job and ordered predictions (201 or 200 on keyed replay) |
 | GET /api/v1/jobs/{id} | own job ID, source type, status, record/success/failure counts and bounded error summary |
 | GET /api/v1/wafers | paginated and filtered owned wafers with the latest stored prediction |
-| GET /api/v1/wafers/{id} | one owned wafer, canonical inputs, prediction history and existing measurements |
+| GET /api/v1/wafers/{id} | one owned wafer, canonical inputs, prediction history, measurements and comparisons |
+| POST /api/v1/wafers/{id}/measurement | attach one measurement (201) or replay the identical keyed result (200) |
 | GET /api/v1/wafers/{id}/explanation | local TreeSHAP evidence for the latest stored prediction of an owned wafer |
 | GET /api/v1/models/current | trusted loaded model's input contract, configuration and aggregate evidence |
 | GET /api/v1/models/schema | portable JSON input schema for model 1.0.0 |
@@ -79,10 +80,12 @@ for both summary fields.
 | `inputs` | The canonical 110 APC fields plus `equipment`, reconstructed from stored sensor JSON and the equipment column. Absent canonical sensors are returned as null. |
 | `prediction_history` | All stored versions ordered by `created_at` descending, then `id` descending. Each entry has the same fields as the list summary with the full stored warnings payload, including all four warning counters and `calibrated_uncertainty: false` for current ingestion. Legacy arrays are preserved. |
 | `measurements` | Existing physical records ordered by `received_at` descending, then `id` descending. Each has `id`, `job_id`, `mean_thickness`, `mean_resistance`, `thickness_quality`, `resistance_quality`, `stable_state`, `thickness_points`, `resistance_points`, `resistivity_points`, `received_at`, and `provenance`. The current schema allows at most one measurement per wafer. |
+| `measurement_comparisons` | One entry per stored measurement in the same order, with nullable results for each target. See [physical metrology](#physical-metrology-phase-435). |
 
-Empty histories are arrays. The `dataset_units` output scale applies to
-predictions. Measured fields retain their stored values and provenance.
-Warnings are heuristic flags for reviewing model inputs.
+Empty histories are arrays. The `dataset_units` output scale applies to the
+paired properties and their residuals and absolute errors. Measured fields
+retain their stored values and provenance. Legacy nonfinite measured means
+are serialized as null. Warnings are heuristic flags for reviewing model inputs.
 
 ### GET /api/v1/models/current
 
@@ -471,11 +474,207 @@ The final command runs the trusted engine locally on each source row and
 checks row association, both properties, equipment, all warnings and model
 interpretation. It needs the local 1.0.0 bundle.
 
+## Physical metrology (Phase 4.3.5)
+
+### POST /api/v1/wafers/{id}/measurement
+
+Use `Authorization: Bearer <token>` and `Content-Type: application/json`.
+`id` is the persisted wafer UUID. Supply at least one measured mean.
+
+| Request field | Contract |
+|---|---|
+| `measured_mean_thickness`, `measured_mean_resistance` | Finite positive JSON numbers representable as PostgreSQL doubles. Either can be omitted or null. Zero, negative values, booleans, strings and nonfinite values are invalid. |
+| `provenance.source_type` | Required. `manual` for a supplied observation or `infineon_alcu` for an observation recorded in the historical dataset. |
+| `provenance.source_reference` | Required. For `manual`, supply an observation identifier, such as a lab record identifier. For `infineon_alcu`, supply the exact identifier `apc_spc_AlCu_inputs_outputs.csv`. The service treats references as identifiers and does not open files. |
+| `provenance.source_wafer_id` | Required for `infineon_alcu` and must exactly match the stored `source_wafer_id`, including case. Optional or null for `manual`. |
+| `provenance.measured_at` | Optional or null. A supplied measurement event time in `YYYY-MM-DDTHH:MM:SS` with `Z` or an explicit `±HH:MM` offset and optionally one to six fractional digits. Stored and returned in UTC. Leave it null when the event time is unknown. |
+
+Manual references and source wafer IDs contain 1 to 128 ASCII characters,
+start with a letter or digit, and may then contain letters, digits, periods,
+underscores and hyphens. Unexpected fields and duplicate JSON members at any
+level are rejected. Provenance is submitter-supplied metadata. The historical
+identity check establishes consistency with the stored wafer. The API does
+not independently authenticate measurements or verify their source values.
+Historical measurements describe recorded observations. Manufacturing start
+and end times carry no measurement event-time semantics.
+
+The **201** response has `id` (measurement UUID), `wafer_id`, `job_id`,
+`measured_mean_thickness`, `measured_mean_resistance`, `provenance`,
+`received_at` (database record creation time), and `output_scale`
+(`dataset_units`). Unavailable values are null. A successful transaction
+creates one succeeded `measurement` job and one observation. Job lookup
+uses the returned job ID. The POST leaves APC snapshots and predictions in
+their existing records and can run with the model offline.
+
+Supply an optional `Idempotency-Key` of 1 to 255 characters with at least
+one non-whitespace character. The owner-wide key covers the wafer UUID and
+normalized request, including provenance. Identical keyed retries return
+**200** with the original response. Omitted optional values and explicit
+nulls are equivalent, as are timestamp offsets for the same UTC instant.
+Without a key, creation uses a generated internal key. The existing unique
+wafer constraint allows one immutable observation per persisted wafer, even
+when it contains only one target. A new key or unkeyed submission for a wafer
+that already has an observation conflicts, including a later attempt to add
+a missing target. Concurrent submissions enforce the same rules. Source
+references are provenance and the wafer constraint controls duplication.
+
+| Status | Error code and condition |
+|---|---|
+| 401 | `unauthorized` for missing, invalid or expired bearer credentials. |
+| 404 | `not_found` for an unknown or other-owner wafer. Both return `Wafer not found`. |
+| 409 | `idempotency_conflict` for a used key with different normalized content, wafer or operation. `measurement_conflict` for an existing wafer observation submitted under a different key. |
+| 422 | `validation_error` for malformed input, UUID or key. `measurement_source_mismatch` for a historical source identity that differs from the stored wafer identity. |
+| 503 | `database_unavailable` for an operational database failure. |
+| 500 | `internal_error` for an unexpected persistence or server failure. A failed write rolls back the new job and measurement together. |
+
+### Comparisons in GET /api/v1/wafers/{id}
+
+Each `measurement_comparisons` entry contains `wafer_id`, `measurement_id`,
+`prediction_id`, `model_version`, `prediction_association` (always
+`latest_persisted_prediction`), `mean_thickness`, and `mean_resistance`.
+The comparison is calculated on read using the first entry in the same
+response's `prediction_history` (latest `created_at`, then greatest UUID).
+A later persisted prediction can change the comparison. Each response
+identifies the exact prediction and model version used. With no prediction,
+both prediction identity fields and both target comparisons are null.
+
+For each paired target, the response contains `predicted_value`,
+`measured_value`, `signed_residual` (measured minus predicted), `absolute_error`
+(absolute residual), and `absolute_percentage_error` (absolute error divided
+by the absolute measured value, multiplied by 100). The frozen evaluation's
+research bias uses the opposite sign, prediction minus measured. A missing
+target or nonpositive legacy observation has a null target comparison. If
+percentage error exceeds the finite JSON numeric range, only that percentage
+is null. All paired means, residuals and absolute errors use `dataset_units`.
+Percentage error describes observed disagreement. Wafer acceptance, calibrated
+confidence, verified physical units and process limits are outside this
+contract. Input warnings and measured quality labels retain their own semantics.
+
+### Live verification in PowerShell 7
+
+The user verified this walkthrough on December 1, 2026 with the existing
+demonstration account. The first valid POST attached the two genuine values for
+`V612558718` in one observation (201). The identical retry returned 200, and
+the zero-thickness request returned 422 `validation_error`. [Live results](testing_report.md#phase-435-live-verification)
+
+Run the block from the repository root against the local backend. **The first
+valid POST writes to the application database if the attachment has yet to be
+created.** On the verified database, the same key returns the stored observation.
+The extractor reads the original local CSV by exact `wafer_id` and prints
+validated JSON without accessing the database.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $base = 'http://127.0.0.1:8000'
+    $waferId = 'a2d3b4a7-627e-4ebc-b602-df39959f52be'
+    $waferUrl = "$base/api/v1/wafers/$waferId"
+    $credential = Get-Credential -Message 'Enter your existing STRATUM email and password'
+    if (-not $credential) { throw 'Login cancelled' }
+
+    function Assert-Close($actual, [double]$expected, $label) {
+        if ($null -eq $actual -or -not [double]::IsFinite($actual) -or
+            [math]::Abs($actual - $expected) -gt (1e-18 + 1e-12 * [math]::Abs($expected))) {
+            throw "Numerical check failed for $label"
+        }
+    }
+
+    try {
+        $login = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body (
+            @{ email = $credential.UserName; password = $credential.GetNetworkCredential().Password } | ConvertTo-Json
+        )
+        $headers = @{ Authorization = "Bearer $($login.access_token)" }
+        $before = Invoke-RestMethod $waferUrl -Headers $headers
+        if ($before.id -cne $waferId -or $before.source_wafer_id -cne 'V612558718' -or
+            $before.prediction_history.Count -ne 1) { throw 'Unexpected persisted wafer evidence' }
+        $prediction = $before.prediction_history[0]
+        if ($prediction.id -cne 'b2d06761-1d22-423f-bfb5-51dd5777e947' -or $prediction.model_version -cne '1.0.0' -or
+            $prediction.predictions.mean_thickness -ne 150.79783630371094 -or
+            $prediction.predictions.mean_resistance -ne 0.0029088386800140142) { throw 'Unexpected persisted prediction' }
+
+        $body = ( & .\.venv-app\Scripts\python.exe -m scripts.extract_measurement --wafer-id $before.source_wafer_id ) -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw 'Historical extraction failed' }
+        $source = $body | ConvertFrom-Json
+        if ($source.provenance.source_wafer_id -cne $before.source_wafer_id -or
+            $source.provenance.source_type -cne 'infineon_alcu' -or
+            $source.provenance.source_reference -cne 'apc_spc_AlCu_inputs_outputs.csv' -or
+            $null -ne $source.provenance.measured_at) { throw 'Unexpected historical provenance' }
+        Write-Output $body
+
+        $post = @{
+            Uri = "$waferUrl/measurement"; Method = 'POST'; ContentType = 'application/json'; Body = $body
+            Headers = $headers + @{ 'Idempotency-Key' = 'phase-435-V612558718-v1' }
+        }
+        # Application database write on first execution.
+        $created = Invoke-WebRequest @post
+        $expectedStatus = if ($before.measurements.Count -eq 0) { 201 } else { 200 }
+        $saved = $created.Content | ConvertFrom-Json
+        if ($created.StatusCode -ne $expectedStatus -or $saved.wafer_id -cne $waferId -or
+            -not $saved.id -or -not $saved.job_id -or -not $saved.received_at -or
+            $saved.output_scale -cne 'dataset_units' -or
+            ($saved.provenance | ConvertTo-Json -Compress) -cne ($source.provenance | ConvertTo-Json -Compress)) {
+            throw 'Unexpected attachment response'
+        }
+        $retry = Invoke-WebRequest @post
+        if ($retry.StatusCode -ne 200 -or $retry.Content -cne $created.Content) { throw 'Keyed replay differed' }
+
+        $updated = Invoke-WebRequest $waferUrl -Headers $headers
+        $detail = $updated.Content | ConvertFrom-Json
+        if ($detail.measurements.Count -ne 1 -or $detail.measurements[0].id -cne $saved.id -or
+            $detail.measurements[0].job_id -cne $saved.job_id -or $detail.measurement_comparisons.Count -ne 1 -or
+            $detail.output_scale -cne 'dataset_units' -or
+            (ConvertTo-Json -InputObject $detail.prediction_history -Depth 10 -Compress) -cne
+            (ConvertTo-Json -InputObject $before.prediction_history -Depth 10 -Compress) -or
+            ($detail.inputs | ConvertTo-Json -Compress) -cne ($before.inputs | ConvertTo-Json -Compress)) {
+            throw 'Stored evidence or observation count differed'
+        }
+        $pair = $detail.measurement_comparisons[0]
+        if ($pair.wafer_id -cne $waferId -or $pair.measurement_id -cne $saved.id -or
+            $pair.prediction_id -cne $prediction.id -or $pair.model_version -cne $prediction.model_version -or
+            $pair.prediction_association -cne 'latest_persisted_prediction') { throw 'Unexpected comparison association' }
+        foreach ($target in 'mean_thickness', 'mean_resistance') {
+            $measured = $source."measured_$target"
+            $predicted = $prediction.predictions.$target
+            $residual = $measured - $predicted
+            $absolute = [math]::Abs($residual)
+            Assert-Close $saved."measured_$target" $measured "$target attachment"
+            Assert-Close $detail.measurements[0].$target $measured "$target stored measurement"
+            Assert-Close $pair.$target.predicted_value $predicted "$target prediction"
+            Assert-Close $pair.$target.measured_value $measured "$target measurement"
+            Assert-Close $pair.$target.signed_residual $residual "$target signed residual"
+            Assert-Close $pair.$target.absolute_error $absolute "$target absolute error"
+            Assert-Close $pair.$target.absolute_percentage_error (100 * $absolute / [math]::Abs($measured)) "$target APE"
+        }
+
+        $invalidBody = '{"measured_mean_thickness":0,"provenance":{"source_type":"manual","source_reference":"invalid-verification"}}'
+        $invalid = Invoke-WebRequest "$waferUrl/measurement" -Method Post -Headers $headers `
+            -ContentType 'application/json' -Body $invalidBody -SkipHttpErrorCheck
+        if ($invalid.StatusCode -ne 422 -or ($invalid.Content | ConvertFrom-Json).error.code -cne 'validation_error') {
+            throw 'Expected 422 validation_error for zero thickness'
+        }
+        $created.Content | Set-Content 'data/processed/phase-435-measurement-V612558718.json' -Encoding utf8NoBOM
+        $updated.Content | Set-Content 'data/processed/phase-435-wafer-detail-V612558718.json' -Encoding utf8NoBOM
+        "Verified measurement $($saved.id), creation status $($created.StatusCode), replay 200, invalid request 422."
+    } finally {
+        Remove-Variable credential, login, headers, post -ErrorAction SilentlyContinue
+    }
+}
+```
+
+The user's read-only PostgreSQL checks confirmed the following counts before
+the walkthrough and after creation, keyed replay and the invalid request.
+
+| Table | Before | Observed after |
+|---|---:|---:|
+| `ingestion_jobs` | 2 | 3 |
+| `wafers` | 21 | 21 |
+| `predictions` | 21 | 21 |
+| `measurements` | 0 | 1 |
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |
 |---|---|
-| POST /api/v1/wafers/{id}/measurement | optional measured fields and provenance, attach after prediction |
 | GET /api/v1/analytics/{overview,quality,equipment} | owned data, counts and denominators, filters, null unavailable metrics |
 | POST /api/v1/replay | approved local source identifier and batch limit -> replay job (202); no arbitrary paths |
 | GET /api/v1/replay/{id} | state/progress |

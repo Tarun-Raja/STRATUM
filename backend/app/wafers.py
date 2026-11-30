@@ -1,21 +1,27 @@
-"""Authenticated reads of persisted wafer and metrology records."""
+"""Authenticated wafer reads and physical metrology attachment."""
 
 import re
 from datetime import datetime
+from math import isfinite
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import (
-    BaseModel, BeforeValidator, Field, FiniteFloat, JsonValue, NaiveDatetime, create_model,
+    BaseModel, BeforeValidator, Field, FiniteFloat, JsonValue, NaiveDatetime, create_model, field_validator,
 )
 from sqlalchemy import func, select, true
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Session
 
 from .auth import get_current_user
 from .db import owner_transaction
-from .errors import ApiError, ErrorResponse
+from .errors import ApiError, ErrorResponse, require_unique_json_keys
 from .explanations import ExplanationResponse, TopFeatureCount, explain_prediction
+from .ingestion import request_key
+from .measurements import (
+    MeasurementComparison, MeasurementRequest, MeasurementResponse, compare_measurement, store_measurement,
+)
 from .models import Measurement, Prediction, User, Wafer
 from .prediction_schemas import APC_FEATURES, InputWarnings, Properties, Sensor, Text
 
@@ -106,11 +112,17 @@ class MeasurementRecord(BaseModel):
     received_at: datetime
     provenance: dict[str, JsonValue]
 
+    @field_validator("mean_thickness", "mean_resistance", mode="before")
+    @classmethod
+    def omit_nonfinite_legacy_value(cls, value: float | None) -> float | None:
+        return value if value is None or isfinite(value) else None
+
 
 class WaferDetail(WaferMetadata):
     inputs: StoredWaferInputs
     prediction_history: list[PredictionHistoryRecord]
     measurements: list[MeasurementRecord]
+    measurement_comparisons: list[MeasurementComparison]
     output_scale: Literal["dataset_units"] = "dataset_units"
 
 
@@ -178,12 +190,35 @@ def list_wafers(
     return WaferPage(items=items, total=rows[0].total, limit=limit, offset=offset)
 
 
+def owned_wafer(session: Session, wafer_id: UUID, owner_id: UUID) -> Wafer:
+    wafer = session.scalar(select(Wafer).where(Wafer.id == wafer_id, Wafer.owner_id == owner_id))
+    if wafer is None:
+        raise ApiError(404, "not_found", "Wafer not found")
+    return wafer
+
+
+@router.post("/{id}/measurement", status_code=201, responses={
+    200: {"model": MeasurementResponse, "description": "Keyed replay"},
+    404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+})
+def attach_measurement(
+    id: UUID, body: MeasurementRequest, request: Request, response: Response, user: CurrentUser,
+    _: Annotated[None, Depends(require_unique_json_keys)],
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
+) -> MeasurementResponse:
+    key = request_key(idempotency_key)
+    with owner_transaction(request.app.state.sessions, user.id) as session:
+        wafer = owned_wafer(session, id, user.id)
+        result, created = store_measurement(session, wafer, body, key)
+    if not created:
+        response.status_code = 200
+    return result
+
+
 @router.get("/{id}", responses={404: {"model": ErrorResponse}})
 def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
     with owner_transaction(request.app.state.sessions, user.id) as session:
-        wafer = session.scalar(select(Wafer).where(Wafer.id == id, Wafer.owner_id == user.id))
-        if wafer is None:
-            raise ApiError(404, "not_found", "Wafer not found")
+        wafer = owned_wafer(session, id, user.id)
 
         predictions = session.scalars(
             select(Prediction).where(Prediction.wafer_id == id, Prediction.owner_id == user.id)
@@ -193,6 +228,7 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
             select(Measurement).where(Measurement.wafer_id == id, Measurement.owner_id == user.id)
             .order_by(Measurement.received_at.desc(), Measurement.id.desc())
         ).all()
+        latest = predictions[0] if predictions else None
         return WaferDetail(
             **WaferMetadata.model_validate(wafer, from_attributes=True).model_dump(),
             inputs=StoredWaferInputs(
@@ -209,6 +245,7 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
                 for prediction in predictions
             ],
             measurements=[MeasurementRecord.model_validate(row, from_attributes=True) for row in measurements],
+            measurement_comparisons=[compare_measurement(row, latest) for row in measurements],
         )
 
 

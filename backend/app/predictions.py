@@ -1,6 +1,5 @@
 """Authenticated, transactional single-wafer predictions."""
 
-import json
 from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
@@ -13,7 +12,7 @@ from ml.inference import InputValidationError
 
 from .auth import get_current_user
 from .db import owner_transaction
-from .errors import ApiError, ErrorResponse
+from .errors import ApiError, ErrorResponse, require_unique_json_keys
 from .ingestion import flush_wafers, get_or_create_job, payload_digest, request_key, source_record_key
 from .models import Prediction, User, Wafer
 from .prediction_schemas import (
@@ -24,21 +23,6 @@ router = APIRouter(
     prefix="/api/v1/predictions", tags=["predictions"],
     responses={code: {"model": ErrorResponse} for code in (401, 409, 422, 500, 503)},
 )
-
-
-async def require_unique_json_keys(request: Request):
-    # FastAPI's parsed dictionary has already lost duplicate JSON member names.
-    def check_pairs(pairs):
-        obj = dict(pairs)
-        if len(obj) != len(pairs):
-            raise ApiError(422, "validation_error", "Duplicate JSON member")
-        return obj
-
-    if raw := await request.body():
-        try:
-            json.loads(raw, object_pairs_hook=check_pairs)
-        except ValueError:
-            raise ApiError(422, "validation_error", "Invalid JSON body") from None
 
 
 def stored_result(session: Session, owner_id: UUID, job_id: UUID) -> PredictionResponse:
