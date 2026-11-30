@@ -8,7 +8,9 @@ Do not attempt every module in one agent run. Stop after each gate and report co
 
    **Phase 4.3.3 complete.** The authenticated wafer list, wafer detail and current model information endpoints passed the complete regression suite. The user verified the three routes with the existing demonstration account and checked the exported responses. [Automated verification](testing_report.md#phase-433-automated-verification) and [live verification](testing_report.md#phase-433-live-verification)
 
-   **Phase 4.3.4 next.** Per-wafer explanations and measurement attachment remain proposed. [Proposed routes](api_contracts.md#proposed-routes-for-later-phases)
+   **Phase 4.3.4 complete.** The owner-scoped local TreeSHAP endpoint explains the latest persisted prediction with the matching trusted bundle. The full regression suite, the user's live verification on two existing wafers, and the independent review of both exports passed. [API and walkthrough](api_contracts.md#local-treeshap-phase-434) and [testing evidence](testing_report.md#phase-434-automated-verification)
+
+   **Phase 4.3.5 next.** Physical Metrology Integration. [Proposed routes](api_contracts.md#proposed-routes-for-later-phases)
 4. Frontend: shell/auth, upload -> results -> wafer detail, model analytics, then overview/quality/equipment. Gate: browser walkthrough against real API, loading/empty/error states, TypeScript build and tests.
 5. Automation: local historical replay command, approved source path, staged measurement attachment, repeat/resume without duplicates. Gate: run twice, verify counts unchanged and predictions preceded measurement attachment in replay workflow. Clearly simulated timestamps.
 6. Grounded assistant: evidence builder, provider adapter, JSON response validation, factual cases, UI. Gate: execute evaluation with real provider if configured; otherwise report provider blocked, only mocked plumbing tests counted.

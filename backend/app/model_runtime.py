@@ -63,6 +63,12 @@ class ModelRuntime:
         with self.inference_slot() as engine:
             return engine.predict_batch(frame)
 
+    def explain_one_sync(self, inputs, top_n, model_version):
+        with self.inference_slot() as engine:
+            if engine.model_version != model_version:
+                raise ApiError(409, "model_version_mismatch", "Stored prediction requires a different model version")
+            return engine.explain_one(inputs, top_n=top_n)
+
     async def predict_one(self, inputs):
         return await to_thread.run_sync(self.predict_one_sync, inputs)
 

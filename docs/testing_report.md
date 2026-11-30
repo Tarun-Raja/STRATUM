@@ -1,5 +1,112 @@
 # Testing plan and evidence ledger
 
+## Phase 4.3.4 automated verification
+
+The full regression suite reported **141 passed, zero failures or skips, and
+two existing TestClient deprecation warnings in 20.74 seconds**. This includes
+30 new explanation cases and all 22 original ML inference tests.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short
+.\.venv-app\Scripts\python.exe -m pip check
+.\.venv-app\Scripts\python.exe -m alembic -c backend/alembic.ini heads
+```
+
+| Check | Observed outcome |
+|---|---|
+| Genuine evidence and scale | The trusted historical fixture was ingested into PostgreSQL. The endpoint passed all 111 canonical values in inference-schema order and returned the exact persisted identity and input warnings. For both targets, the endpoint agreed with direct engine output at default and explicit counts 1, 10 and 20. The test checked numeric reconstruction, JSON finiteness, signed feature order and the omitted sum using native transformed contributions. It independently checked resistance scaling through the fitted target transform. |
+| Access and runtime | Authentication was required. Unknown and other-owner wafers returned the same 404. Synthetic version records exercised both latest-prediction sort keys and the 409 response when the selected version was incompatible. The missing prediction returned a separate 409. Invalid IDs and feature counts returned 422. The app released its database connection before TreeSHAP. A blocked explanation left liveness responsive and both concurrent inference and explanation calls returned `model_busy`. An absent runtime returned `model_unavailable`. |
+| Numerical integrity | Synthetic faults exercised version, recomputed predictions for each target, explained prediction, nonfinite feature contributions, additive reconstruction, remainder, absolute residual, ordering, direction and internal engine errors. Each returned a redacted `explanation_invalid` response. Successful reads preserved all job, wafer, prediction and measurement rows. The response retained causal, acceptance, units and warning limitations. |
+| Database and dependencies | The shared PostgreSQL guard verified `stratum_test` and `stratum_test_app`. Its migration round trip and Alembic schema check passed. Alembic listed `0002_batch_metadata (head)` and `pip check` reported `No broken requirements found.` |
+| Protected evidence | The model manifest SHA-256 matched its pre-change hash. All seven artifact hashes matched the pre-change hashes and the serialization evidence at `a421017`. Git showed no changes to the protected research or original ML tests. |
+
+The first full run reported 18 failures caused by validating the integer
+default as a string. The validator now handles FastAPI's integer default as
+well as explicit query text. Accounts, altered predictions and injected
+faults are synthetic. The engine bundle and prediction fixture are genuine.
+
+The December 1, 2026 closure rerun of the same commands reported
+**141 passed in 16.51 seconds, zero failures or skips, and the same two
+TestClient deprecation warnings**. The run included all 22 original ML
+tests. PostgreSQL integration used the guarded `stratum_test` database
+and `stratum_test_app` role. Alembic reported `0002_batch_metadata (head)`
+and `pip check` reported `No broken requirements found.` The manifest and
+all seven trusted artifact SHA-256 digests matched the baseline again.
+The final source review found no implementation changes necessary.
+
+## Phase 4.3.4 live verification
+
+The user verified local TreeSHAP on two existing application wafers. Both
+responses used trusted model `1.0.0` and matched the latest persisted wafer
+and prediction identities and both stored property values. Each target
+returned ten leading contributions at `top_n=10`. The user checked the
+omitted-feature sum, additive reconstruction, and reported absolute
+residual. The manual inference fixture reproduced the Notebook 17 result.
+
+| Observation | Wafer ID | Prediction ID |
+|---|---|---|
+| Manual inference fixture | `410375aa-18d3-4a11-89d2-9329822956ef` | `18cf424d-b89a-4fb8-86cc-12fbffe71da0` |
+| Historical wafer V612558718 | `a2d3b4a7-627e-4ebc-b602-df39959f52be` | `b2d06761-1d22-423f-bfb5-51dd5777e947` |
+
+All values below use dataset units. The permitted reconstruction error
+for each target is `1e-10 + 1e-5 × abs(reference)`. In all four cases
+the stored and explained values were equal.
+
+| Observation and target | Stored and explained | Base | Reconstructed | Absolute error | Permitted error | Result |
+|---|---:|---:|---:|---:|---:|---|
+| Fixture thickness | 152.1706085205078 | 152.19647216796875 | 152.17085101665361 | 0.00024249614580185153 | 0.0015217061852050783 | Pass |
+| Fixture resistance | 0.002884051762521267 | 0.0028978352255316967 | 0.002884051831190263 | 6.866899627047673e-11 | 2.8940517625212673e-08 | Pass |
+| V612558718 thickness | 150.79783630371094 | 152.19647216796875 | 150.7980275300706 | 0.0001912263596750563 | 0.0015079784630371096 | Pass |
+| V612558718 resistance | 0.0029088386800140142 | 0.0028978352255316967 | 0.002908838704533141 | 2.4519126746308517e-11 | 2.9188386800140145e-08 | Pass |
+
+| Additional live request | User-observed outcome |
+|---|---|
+| `top_n=1` | HTTP 200, one leading feature per target. |
+| Omitted `top_n` | HTTP 200, default of ten leading features per target. |
+| `top_n=21` | HTTP 422, `validation_error`. |
+| Unknown wafer | HTTP 404, `not_found`. |
+| No authentication | HTTP 401. |
+
+The user separately ran read-only PostgreSQL queries on the application
+database with a transaction-local owner context. Account totals stayed the
+same after all explanation requests.
+
+| Table | Before | After |
+|---|---:|---:|
+| `ingestion_jobs` | 2 | 2 |
+| `wafers` | 21 | 21 |
+| `predictions` | 21 | 21 |
+| `measurements` | 0 | 0 |
+
+The user saved the genuine responses as
+`data/processed/stratum-local-explanation.json` and
+`data/processed/stratum-historical-explanation.json`. Both paths are Git-ignored.
+[PowerShell 7 walkthrough](api_contracts.md#verify-stored-explanations-with-powershell-7)
+
+### Independent review of saved responses
+
+Offline validation matched both wafer and prediction UUIDs and the two
+stored estimates to the prior wafer list and historical detail evidence.
+The two exports matched fresh engine explanations from the genuine fixture
+and the saved historical wafer inputs. For all four explanations, the
+review checked finite JSON numbers, ten unique leading features,
+descending absolute contributions, direction and missing-input flags,
+the omitted sum, and reconstruction within the tolerances above. The
+native transformed terms and fitted inverse target transform independently
+confirmed the contribution sums and the original resistance output scale.
+Both exports included the scientific interpretation restrictions. The
+updated walkthrough passed a PowerShell 7.7.0 syntax check.
+
+`T_DEP1_PROCESS` had the largest absolute contribution in all four
+explanations. For these two observations its contribution decreased fitted
+thickness and increased fitted resistance relative to the respective
+baselines. This describes only the two model outputs. Physical causality
+and a general engineering relationship cannot be inferred from the signs.
+Missing inputs had nonzero grouped attributions, which the model can
+produce through median imputation and missingness indicators. Input warnings
+are heuristic distribution flags. Attributions describe model behavior,
+and the estimates support review alongside physical measurements.
+
 ## Phase 4.3.3 automated verification
 
 On November 29, 2026, the complete suite ran against local PostgreSQL using
@@ -197,7 +304,7 @@ Notebook 17 and [model serialization evidence](../ml/results/model_serialization
 
 ## Pending application verification
 
-- Remaining Phase 4.3 work includes measurement attachment and explanations from stored inputs and the matching bundle.
+- Remaining Phase 4.3 work includes physical metrology integration.
 - Later gates. Verify analytics denominators and missing groups, browser workflows and error states, replay repeat/resume, container startup, and independent inference in the deployment environment.
 
 ## LLM evaluation protocol

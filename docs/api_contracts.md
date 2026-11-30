@@ -22,6 +22,7 @@ All protected endpoints require authenticated owner. Use JSON except multipart u
 | GET /api/v1/jobs/{id} | own job ID, source type, status, record/success/failure counts and bounded error summary |
 | GET /api/v1/wafers | paginated and filtered owned wafers with the latest stored prediction |
 | GET /api/v1/wafers/{id} | one owned wafer, canonical inputs, prediction history and existing measurements |
+| GET /api/v1/wafers/{id}/explanation | local TreeSHAP evidence for the latest stored prediction of an owned wafer |
 | GET /api/v1/models/current | trusted loaded model's input contract, configuration and aggregate evidence |
 | GET /api/v1/models/schema | portable JSON input schema for model 1.0.0 |
 | GET /api/v1/models/template | downloadable header-only UTF-8 CSV in canonical model column order |
@@ -147,6 +148,159 @@ existing records. [Live verification results](testing_report.md#phase-433-live-v
             prediction_versions = $detail.prediction_history.Count; measurements = $detail.measurements.Count
             model_version = $model.model_version; evaluation_samples = $model.final_evaluation.sample_count
         }
+    } finally {
+        Remove-Variable credential, login, headers -ErrorAction SilentlyContinue
+    }
+}
+```
+
+## Local TreeSHAP (Phase 4.3.4)
+
+`GET /api/v1/wafers/{id}/explanation?top_n=10` requires a bearer token and
+a wafer UUID. The optional `top_n` accepts a decimal integer written with
+digits only, from 1 through 20 inclusive, and defaults to 10. The server reads
+the complete stored 110-field APC snapshot and stored equipment. It selects
+the prediction with greatest `created_at`, then greatest UUID on a tie,
+from the same owner-scoped database snapshot. The database connection is
+released before computation. Only the selected prediction is eligible, and
+its version must match the loaded bundle before TreeSHAP runs. The returned
+engine version must also match that prediction.
+The route reads application records and takes its inputs and model from the
+server. The trusted engine uses the final deployed refit from Notebook 17.
+
+The 200 response has these top-level fields.
+
+| Field | Contract |
+|---|---|
+| `wafer_id`, `prediction_id` | UUID strings identifying the selected wafer and exact stored prediction. |
+| `model_version`, `top_n`, `output_scale` | The selected and loaded version, currently `1.0.0`, the requested count, and `dataset_units`. |
+| `predictions` | Original persisted finite positive numbers keyed by `mean_thickness` and `mean_resistance`. |
+| `warnings` | Genuine engine warnings recomputed from the stored inputs. Contains boolean `has_warning`, string array `codes`, integer counters `missing_apc_inputs`, `extreme_apc_inputs`, `constant_feature_deviations`, `previously_unobserved_features`, and `calibrated_uncertainty: false`. |
+| `explanations` | Object with `mean_thickness` and `mean_resistance` members, each with the fields below. |
+| `interpretation`, `interpretation_restrictions` | Engine interpretation string and an array of strings carrying engine restrictions and API limitations. |
+
+| Per-target field | Contract |
+|---|---|
+| `target`, `method`, `output_scale`, `aggregation` | Target key, `XGBoost native TreeSHAP`, `Original dataset target scale`, and `Sum of transformed-feature attributions by originating raw input`. |
+| `base_prediction`, `prediction` | Model base value and recomputed explained prediction. |
+| `top_features` | Exactly `top_n` entries in the engine's descending absolute-contribution order, including its tie order. Each has `feature` (canonical originating input name), `input_value` (finite number, equipment string or null), `input_missing` (boolean), signed `contribution`, `absolute_contribution`, and `direction` (`increases_prediction`, `decreases_prediction` or `neutral`). |
+| `total_feature_contribution`, `other_feature_contribution` | Signed total over all grouped features and signed total over omitted features. |
+| `reconstructed_prediction`, `reconstruction_error` | Base plus the signed leading and omitted terms, and its absolute difference from the explained prediction. |
+| `interpretation_warning` | Engine statement about model behavior and physical causality. |
+
+Sensor and missingness-indicator contributions are summed under the same
+input name. Equipment one-hot terms are summed under `equipment` for the
+target that uses it. These sums are a post-hoc aggregation of transformed
+TreeSHAP terms. The engine converts resistance back to its original dataset
+target scale before aggregation. All numeric fields are finite and retain
+the engine's precision. Signs describe changes in fitted model output
+relative to the base prediction. The attributions have no physical causal
+interpretation or engineering control recommendation. Verified physical
+units are unavailable. Warnings are heuristic distribution flags and carry
+no calibrated uncertainty. Predictions and explanations are for engineering
+review. Wafer acceptance requires separate measured quality assessment.
+
+The numerical limit is `atol + rtol * abs(reference)` in each target's
+dataset units. The recomputed inference value must agree with the stored
+value at `rtol=1e-10, atol=1e-15` (frozen inference fixture tolerance).
+The explained value must match the stored value at
+`rtol=1e-6, atol=1e-10` (engine explanation agreement tolerance).
+Additive reconstruction must agree with both the explained and stored values
+at `rtol=1e-5, atol=1e-10` (evaluated TreeSHAP tolerance). The reported
+remainder, reconstruction, and absolute residual must agree with the
+engine's arithmetic.
+
+| HTTP | Error code | Condition |
+|---|---|---|
+| 401 | `unauthorized` | Missing or invalid bearer authentication. |
+| 404 | `not_found` | Unknown or other-owner wafer. |
+| 409 | `prediction_unavailable` | The visible wafer has no stored prediction. |
+| 409 | `model_version_mismatch` | The loaded version differs from the selected prediction version. |
+| 422 | `validation_error` | Invalid UUID or `top_n`. Details give the field location and validation type. |
+| 500 | `explanation_invalid` | Invalid stored input snapshot or failed explanation integrity checks. |
+| 500 | `internal_error` | Unexpected server failure. |
+| 503 | `model_unavailable`, `model_busy`, `database_unavailable` | Model absent, shared inference slot occupied, or database unavailable. |
+
+### Verify stored explanations with PowerShell 7
+
+From the repository root, run this block against the local backend using the
+existing demonstration account. It reads two previously persisted wafers
+and saves both responses in Git-ignored `data/processed/`.
+[Live verification results](testing_report.md#phase-434-live-verification)
+
+```powershell
+& {
+    $base = 'http://127.0.0.1:8000'
+    $credential = Get-Credential -Message 'Enter your existing STRATUM email and password'
+    if (-not $credential) { throw 'Login cancelled' }
+    function Assert-Close($actual, $expected, $rtol, $atol, $label) {
+        if ($null -eq $actual -or $null -eq $expected -or -not [double]::IsFinite($actual) -or
+            -not [double]::IsFinite($expected) -or
+            [math]::Abs($actual - $expected) -gt ($atol + $rtol * [math]::Abs($expected))) {
+            throw "Numerical check failed for $label"
+        }
+    }
+    try {
+        $login = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body (
+            @{ email = $credential.UserName; password = $credential.GetNetworkCredential().Password } | ConvertTo-Json
+        )
+        $headers = @{ Authorization = "Bearer $($login.access_token)" }
+        $model = Invoke-RestMethod "$base/api/v1/models/current" -Headers $headers
+        if ($model.model_version -ne '1.0.0') { throw 'Unexpected trusted model' }
+        $waferIds = '410375aa-18d3-4a11-89d2-9329822956ef', 'a2d3b4a7-627e-4ebc-b602-df39959f52be'
+        $exports = @{}
+        foreach ($waferId in $waferIds) {
+            $url = "$base/api/v1/wafers/$waferId"
+            $detail = Invoke-RestMethod $url -Headers $headers
+            $stored = $detail.prediction_history[0]
+            $response = Invoke-WebRequest "$url/explanation?top_n=10" -Headers $headers
+            $explanation = $response.Content | ConvertFrom-Json
+            if ($explanation.wafer_id -ne $detail.id -or $detail.id -ne $waferId -or
+                $explanation.prediction_id -ne $stored.id -or $explanation.model_version -ne $stored.model_version -or
+                $explanation.model_version -ne $model.model_version -or
+                $explanation.output_scale -ne 'dataset_units' -or $explanation.top_n -ne 10) {
+                throw "Identity or scale mismatch for $waferId"
+            }
+            foreach ($target in 'mean_thickness', 'mean_resistance') {
+                $evidence = $explanation.explanations.$target
+                if ($evidence.top_features.Count -ne 10) { throw "Unexpected feature count for $target" }
+                $expected = $stored.predictions.$target
+                Assert-Close $explanation.predictions.$target $expected 1e-10 1e-15 $target
+                Assert-Close $evidence.prediction $expected 1e-6 1e-10 $target
+                $leading = 0.0
+                foreach ($feature in $evidence.top_features) { $leading += $feature.contribution }
+                Assert-Close $evidence.other_feature_contribution ($evidence.total_feature_contribution - $leading) 1e-12 1e-15 "$target remainder"
+                $rebuilt = $evidence.base_prediction + $leading + $evidence.other_feature_contribution
+                Assert-Close $rebuilt $evidence.reconstructed_prediction 1e-12 1e-15 "$target reconstruction"
+                Assert-Close ([math]::Abs($evidence.prediction - $evidence.reconstructed_prediction)) $evidence.reconstruction_error 0 0 "$target residual"
+                Assert-Close $rebuilt $evidence.prediction 1e-5 1e-10 $target
+                Assert-Close $rebuilt $expected 1e-5 1e-10 $target
+            }
+            $exports[$waferId] = $response.Content
+        }
+        $short = Invoke-RestMethod "$url/explanation?top_n=1" -Headers $headers
+        if ($short.top_n -ne 1 -or $short.prediction_id -ne $stored.id -or
+            $short.explanations.mean_thickness.top_features.Count -ne 1 -or
+            $short.explanations.mean_resistance.top_features.Count -ne 1) {
+            throw 'Unexpected top_n=1 response'
+        }
+        $default = Invoke-RestMethod "$url/explanation" -Headers $headers
+        if ($default.top_n -ne 10 -or $default.prediction_id -ne $stored.id -or
+            $default.explanations.mean_thickness.top_features.Count -ne 10 -or
+            $default.explanations.mean_resistance.top_features.Count -ne 10) {
+            throw 'Unexpected default top_n response'
+        }
+        $invalid = Invoke-WebRequest "$url/explanation?top_n=21" -Headers $headers -SkipHttpErrorCheck
+        $unknown = Invoke-WebRequest "$base/api/v1/wafers/$([guid]::NewGuid())/explanation" -Headers $headers -SkipHttpErrorCheck
+        $anonymous = Invoke-WebRequest "$url/explanation" -SkipHttpErrorCheck
+        if ($invalid.StatusCode -ne 422 -or ($invalid.Content | ConvertFrom-Json).error.code -ne 'validation_error' -or
+            $unknown.StatusCode -ne 404 -or ($unknown.Content | ConvertFrom-Json).error.code -ne 'not_found' -or
+            $anonymous.StatusCode -ne 401 -or ($anonymous.Content | ConvertFrom-Json).error.code -ne 'unauthorized') {
+            throw 'Unexpected error contract'
+        }
+        Set-Content -LiteralPath 'data/processed/stratum-local-explanation.json' -Value $exports[$waferIds[0]] -Encoding utf8NoBOM
+        Set-Content -LiteralPath 'data/processed/stratum-historical-explanation.json' -Value $exports[$waferIds[1]] -Encoding utf8NoBOM
+        'Verified both wafers. Saved both responses under data/processed/.'
     } finally {
         Remove-Variable credential, login, headers -ErrorAction SilentlyContinue
     }
@@ -321,7 +475,6 @@ interpretation. It needs the local 1.0.0 bundle.
 
 | Method/path | Contract |
 |---|---|
-| GET /api/v1/wafers/{id}/explanation?top_n=10 | persisted input, matching bundle version -> actual explanation |
 | POST /api/v1/wafers/{id}/measurement | optional measured fields and provenance, attach after prediction |
 | GET /api/v1/analytics/{overview,quality,equipment} | owned data, counts and denominators, filters, null unavailable metrics |
 | POST /api/v1/replay | approved local source identifier and batch limit -> replay job (202); no arbitrary paths |

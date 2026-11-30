@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from .auth import get_current_user
 from .db import owner_transaction
 from .errors import ApiError, ErrorResponse
+from .explanations import ExplanationResponse, TopFeatureCount, explain_prediction
 from .models import Measurement, Prediction, User, Wafer
 from .prediction_schemas import APC_FEATURES, InputWarnings, Properties, Sensor, Text
 
@@ -22,6 +23,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 router = APIRouter(prefix="/api/v1/wafers", tags=["wafers"], responses={
     code: {"model": ErrorResponse} for code in (401, 422, 500, 503)
 })
+PREDICTION_ORDER = (Prediction.created_at.desc(), Prediction.id.desc())
 
 
 def require_local_timestamp(value: str) -> str:
@@ -151,7 +153,7 @@ def list_wafers(
             func.jsonb_extract_path(Prediction.warnings, "has_warning", type_=JSONB).label("has_warning"),
             func.jsonb_extract_path(Prediction.warnings, "codes", type_=JSONB).label("codes"),
         ).where(Prediction.owner_id == user.id, Prediction.wafer_id == page.c.id)
-        .order_by(Prediction.created_at.desc(), Prediction.id.desc()).limit(1).lateral()
+        .order_by(*PREDICTION_ORDER).limit(1).lateral()
     )
     query = (
         select(total.c.total, *page.c, *latest.c).select_from(total)
@@ -185,7 +187,7 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
 
         predictions = session.scalars(
             select(Prediction).where(Prediction.wafer_id == id, Prediction.owner_id == user.id)
-            .order_by(Prediction.created_at.desc(), Prediction.id.desc())
+            .order_by(*PREDICTION_ORDER)
         ).all()
         measurements = session.scalars(
             select(Measurement).where(Measurement.wafer_id == id, Measurement.owner_id == user.id)
@@ -208,3 +210,29 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
             ],
             measurements=[MeasurementRecord.model_validate(row, from_attributes=True) for row in measurements],
         )
+
+
+@router.get("/{id}/explanation", responses={code: {"model": ErrorResponse} for code in (404, 409)})
+def get_wafer_explanation(id: UUID, request: Request, user: CurrentUser, top_n: TopFeatureCount = 10) -> ExplanationResponse:
+    latest = (
+        select(Prediction.id, Prediction.model_version, Prediction.mean_thickness, Prediction.mean_resistance)
+        .where(Prediction.wafer_id == Wafer.id, Prediction.owner_id == user.id)
+        .order_by(*PREDICTION_ORDER).limit(1).lateral()
+    )
+    query = (
+        select(Wafer.apc_inputs, Wafer.equipment, *latest.c)
+        .outerjoin(latest, true()).where(Wafer.id == id, Wafer.owner_id == user.id)
+    )
+    # Read both records in one snapshot, then release the connection before TreeSHAP.
+    with owner_transaction(request.app.state.sessions, user.id) as session:
+        snapshot = session.execute(query).one_or_none()
+    if snapshot is None:
+        raise ApiError(404, "not_found", "Wafer not found")
+    if snapshot.id is None:
+        raise ApiError(409, "prediction_unavailable", "Wafer has no stored prediction")
+
+    # Like the prediction route, this synchronous handler runs in a FastAPI worker.
+    return explain_prediction(
+        request.app.state.runtime, id, snapshot.id, snapshot.model_version, top_n,
+        snapshot.apc_inputs, snapshot.equipment, snapshot.mean_thickness, snapshot.mean_resistance,
+    )
