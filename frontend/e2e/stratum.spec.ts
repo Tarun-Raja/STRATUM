@@ -1,4 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { envelope, model, ready, token, user, wafers } from '../src/tests/fixtures'
@@ -63,6 +65,126 @@ async function signIn(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill('synthetic test password')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
+
+test('metrology imports schema-shaped inputs, downloads a template and saves ordered CSV predictions', async ({ page }) => {
+  // Published schema, with synthetic input values and synthetic API responses.
+  const schema = JSON.parse(readFileSync(join(process.cwd(), '../ml/results/inference_schema.json'), 'utf8'))
+  const [sensor, secondSensor] = schema.apc_features as string[]
+  const inputs = Object.fromEntries((schema.apc_features as string[]).map(name => [name, name === sensor ? 0.125 : null]))
+  const fixture = { model_version: schema.schema_version, inputs: { ...inputs, equipment: null } }
+  const result = {
+    job_id: 'synthetic-job', model_version: '1.0.0', record_count: 1, output_scale: 'dataset_units',
+    interpretation: 'Virtual metrology estimates for engineering review; not wafer acceptance decisions.',
+  }
+  const row = {
+    equipment: null, predictions: { mean_thickness: 147.2, mean_resistance: 0.00231 },
+    warnings: { has_warning: true, codes: ['MISSING_EQUIPMENT'], missing_apc_inputs: 109, extreme_apc_inputs: 0,
+      constant_feature_deviations: 0, previously_unobserved_features: 0, calibrated_uncertainty: false },
+  }
+  await page.route('**/api/v1/models/schema', route => route.fulfill({ json: schema }))
+  await page.route('**/api/v1/predictions', async route => {
+    expect(route.request().headers()['idempotency-key']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ inputs: fixture.inputs })
+    await route.fulfill({ status: 201, json: {
+      ...result, wafer_id: 'synthetic-wafer', prediction_id: 'synthetic-prediction', records: [{ ...row, row_index: 0 }],
+    } })
+  })
+  const header = (schema.required_columns as string[]).join(',')
+  await page.route('**/api/v1/models/template', async route => {
+    expect(route.request().headers().authorization).toBe('Bearer ' + token.access_token)
+    await route.fulfill({ contentType: 'text/csv; charset=utf-8', body: header + '\r\n' })
+  })
+  let uploads = 0
+  await page.route('**/api/v1/ingestion?*', async route => {
+    uploads++
+    const req = route.request()
+    expect(req.headers()['idempotency-key']).toBeTruthy()
+    expect(req.headers()['content-type']).toContain('multipart/form-data; boundary=')
+    expect(req.postData()).toContain('name="file"')
+    expect(new URL(req.url()).search).toBe('?format=' + (uploads === 1 ? 'historical' : 'prediction'))
+    if (uploads === 1) return route.fulfill({ status: 422, json: envelope('invalid_csv', 'Invalid CSV', {
+      errors: [{ row: 3, column: secondSensor, code: 'invalid_number', message: 'Expected a finite number' }],
+      truncated: true,
+    }) })
+    return route.fulfill({ status: 201, json: {
+      ...result, record_count: 2, status: 'succeeded', succeeded_count: 2, failed_count: 0,
+      records: [1, 2].map(source_row => ({ ...row, source_row, row_index: source_row - 1,
+        wafer_id: 'synthetic-wafer-' + source_row, prediction_id: 'synthetic-prediction-' + source_row })),
+    } })
+  })
+  await page.route('**/api/v1/jobs/synthetic-job', route => route.fulfill({ json: {
+    id: result.job_id, source_type: 'csv', status: 'succeeded', record_count: 2,
+    succeeded_count: 2, failed_count: 0, error_summary: null,
+  } }))
+
+  await page.goto('/app/metrology')
+  await expect(page).toHaveURL('/login')
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Parameter editor' })).toBeVisible()
+  await expect(page.getByText('0 populated · 110 missing')).toBeVisible()
+  const chooseJson = page.getByRole('button', { name: 'Choose JSON file' })
+  const jsonName = 'synthetic-' + 'development-example-'.repeat(7) + 'inputs.json'
+  await chooseJson.focus()
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  await (await chooser).setFiles({
+    name: jsonName, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  })
+  await expect(page.getByText(jsonName, { exact: true })).toBeVisible()
+  await expect(page.getByText('1 populated · 109 missing')).toBeVisible()
+  await page.getByLabel('Find APC parameters').fill(sensor!)
+  await expect(page.getByLabel(sensor!, { exact: true })).toHaveValue('0.125')
+  await page.getByRole('button', { name: 'Run prediction' }).click()
+  await expect(page.getByText('Prediction saved')).toBeVisible()
+  await checkAccessibility(page)
+  await capture(page, 'metrology-single-fixture')
+  if (process.env.STRATUM_CAPTURE) await page.screenshot({ path: '.visual-review-refined/metrology-picker-dark.png', fullPage: true })
+  await page.getByRole('button', { name: 'Switch to light theme' }).click()
+  await checkAccessibility(page)
+  if (process.env.STRATUM_CAPTURE) await page.screenshot({ path: '.visual-review-refined/metrology-picker-light.png', fullPage: true })
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await page.getByRole('button', { name: 'Batch CSV' }).click()
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download CSV template' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('stratum-inputs.csv')
+  expect(readFileSync((await download.path())!, 'utf8')).toBe(header + '\r\n')
+  await expect(page.getByRole('button', { name: 'Choose CSV file' })).toBeVisible()
+  const fileInput = page.getByLabel('CSV file', { exact: true })
+  await fileInput.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) })
+  await expect(page.getByText('Select one nonempty .csv file.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Upload and predict' })).toBeDisabled()
+  await page.getByLabel('CSV format').selectOption('historical')
+  await fileInput.setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from('invalid') })
+  await page.getByRole('button', { name: 'Upload and predict' }).click()
+  const issues = page.getByRole('table', { name: 'CSV validation issues' })
+  await expect(issues.getByRole('cell', { name: '3', exact: true })).toBeVisible()
+  await expect(issues.getByRole('cell', { name: secondSensor })).toBeVisible()
+  await expect(page.getByText('Additional issues were omitted by the server.')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove file' }).click()
+  await page.getByLabel('CSV format').selectOption('prediction')
+  await fileInput.setInputFiles({ name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from(header + '\n') })
+  await page.getByRole('button', { name: 'Upload and predict' }).click()
+  const rows = page.getByRole('table', { name: 'Saved predictions in CSV order' }).getByRole('row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1).getByRole('rowheader')).toHaveText('1')
+  await expect(rows.nth(2).getByRole('rowheader')).toHaveText('2')
+  await rows.nth(1).getByText('1 warning codes').click()
+  await expect(rows.nth(1).getByText('MISSING_EQUIPMENT')).toBeVisible()
+  await page.getByRole('button', { name: 'Get job details' }).click()
+  await expect(page.getByText(/Persisted job succeeded/)).toBeVisible()
+  await checkAccessibility(page)
+  await capture(page, 'metrology-batch-fixture')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await capture(page, 'metrology-batch-mobile')
+  await page.getByRole('button', { name: 'Single Wafer' }).click()
+  await expect(page.getByText('Prediction saved')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByRole('link', { name: 'View saved prediction' }).click()
+  await expect(page.locator('#metrology-prediction-results')).toBeInViewport()
+  await capture(page, 'metrology-single-mobile')
+})
 
 async function scrollToSection(page: Page, selector: string, inset = 0) {
   await page.locator(selector).evaluate((element, offset) => {

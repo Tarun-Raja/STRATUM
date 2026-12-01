@@ -1,5 +1,36 @@
 # Testing plan and evidence ledger
 
+## Phase 4.4.2 Virtual Metrology frontend
+
+On December 1, 2026, `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd run build` passed. `npm.cmd test` reported **24 passing tests** in four files. The complete `npm.cmd run test:browser` suite reported **eight passing tests** on Edge against the production preview. Browser API traffic used synthetic responses with the committed 110-sensor schema. The new smoke test covered the protected route, JSON import, an exact prediction payload, template bytes, multipart CSV submission, row and column diagnostics, ordered results, job lookup and both layouts at 390 CSS pixels. Selected axe scans of both modes reported zero violations. Vitest covered invalid inputs, duplicate submission protection, heuristic warnings and original-key retry.
+
+The genuine local development fixture round-tripped all 111 input values through the frontend importer and payload preparation. A separate Git-ignored demonstration CSV generated from that fixture passed the backend CSV parser as one prediction-format row. Both checks ran without database access.
+
+Inspected desktop and mobile browser captures of both modes with synthetic responses. Desktop placed single-wafer results beside the editor. Mobile stacked the panels, with a link to saved results. Batch results scrolled within the table. Captures are in `frontend/.visual-review-refined/`.
+
+The 194-test backend baseline was retained. This phase changed no backend functionality or configuration. Codex performed no application database writes. [Live walkthrough](../frontend/README.md#live-virtual-metrology-demonstration)
+
+## Phase 4.4.2 user live verification
+
+The user completed single-wafer prediction and batch CSV prediction on the live demonstration account using the genuine development observation from the model 1.0.0 inference fixture. Both runs returned equipment `equipment_13`, mean thickness `152.1706085205078`, and mean resistance `0.002884051762521267` in dataset units. Both values matched the fixture outputs exactly.
+
+| User observation | Single wafer | Batch CSV |
+| --- | --- | --- |
+| Input | 74 populated and 36 missing APC inputs | `stratum-metrology-demo.csv`, 3,705 bytes, prediction format |
+| Saved records | One prediction | 1 total, 1 succeeded, 0 failed |
+| Job ID | `d3cdf2dd-164c-46b8-bbfa-17a38b941a59` | `3507318d-41da-4310-a529-737949650ee2` |
+| Wafer ID | `e4553d68-5a78-42fa-97ef-5475036f0444` | |
+| Prediction ID | `bc195254-de50-4ff2-963c-8c18f31401a7` | |
+| Warning evidence | `ELEVATED_MISSINGNESS`, `EXTREME_SENSOR_VALUES` | Two warning codes displayed |
+
+The user also retrieved the persisted batch job details. These observations came from the user’s live session, separately from the browser fixture tests.
+
+### File picker closure checks
+
+TypeScript, ESLint and the production build passed. Vitest reported **25 passed** across four files. Initial Vitest runs hit the five-second timeout in a test that typed several fields character by character. The final run set fixture field values directly while retaining the browser keyboard test. The focused Edge Playwright smoke passed, including keyboard activation of the JSON chooser, long filename display, both themes, the CSV flow and mobile width checks. Selected axe scans reported zero violations. Dark and light captures were visually reviewed in `frontend/.visual-review-refined/`. The tests covered same-file reselection, replacement, invalid JSON and schema inputs, and removal with retained editor values and prediction snapshot.
+
+Read-only verification matched the trusted manifest digest and all seven bundle artifact hashes. The working tree check found no backend, migration, dependency or protected research changes. Phase 4.4.2 is complete.
+
 ## Phase 4.4.1 user acceptance
 
 The user explicitly reported the following at phase closure, separately from the automated browser fixture results.

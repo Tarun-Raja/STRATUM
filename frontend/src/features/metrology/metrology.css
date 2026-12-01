@@ -1,0 +1,28 @@
+.metrology-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
+.metrology-panel { padding: clamp(1rem, 2vw, 1.5rem); }
+.metrology-stack { display: grid; gap: 1rem; min-width: 0; }
+.metrology-stack p { color: var(--muted); }
+.metrology-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.metrology-group { border: 1px solid var(--line); border-radius: var(--radius); }
+.metrology-group summary { cursor: pointer; padding: .7rem; }
+.metrology-group summary span { color: var(--muted); margin-left: .5rem; }
+.metrology-fields { padding: .7rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .8rem; }
+.metrology-fields label, .metrology-details dd, .metrology-codes, .metrology-panel code { overflow-wrap: anywhere; }
+.metrology-fields .input, .metrology-details dd, .metrology-properties dd { font-family: var(--technical); }
+.metrology-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; font-size: .88rem; }
+.metrology-details dt { color: var(--muted); }
+.metrology-details dd { margin-bottom: .45rem; }
+.metrology-properties dd { color: var(--prediction); font-size: 1.45rem; margin-bottom: .55rem; overflow-wrap: anywhere; }
+.metrology-mode { margin-bottom: 1rem; }
+.metrology-result-link { color: var(--action); text-decoration: underline; justify-self: start; }
+#metrology-prediction-results { scroll-margin-top: 5rem; }
+.metrology-file-picker { display: grid; gap: .75rem; padding: .9rem; border: 1px solid var(--strong-line); border-radius: var(--radius); min-width: 0; background: var(--raised); }
+.metrology-file-picker p + p { margin-top: .4rem; }
+.metrology-file-status { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; min-width: 0; }
+.metrology-file-status:empty { position: absolute; }
+.metrology-filename { overflow-wrap: anywhere; min-width: 0; }
+.metrology-panel .table-scroll summary { cursor: pointer; }
+.metrology-panel .table-scroll details[open] { min-width: 12rem; max-width: 24rem; white-space: normal; }
+.metrology-table-note { display: none; }
+@media (max-width: 1100px) { .metrology-table-note { display: block; } }
+@media (max-width: 1100px) { .metrology-grid { grid-template-columns: minmax(0, 1fr); } }

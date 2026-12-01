@@ -70,7 +70,9 @@ function requestUrl(path: string) {
 type RequestOptions = {
   signal?: AbortSignal
   token?: string
-} & ({ method: 'POST'; body: FormData | object } | { method?: 'GET'; body?: never })
+  timeoutMs?: number
+} & ({ method: 'POST'; body: FormData | object; idempotencyKey?: string; download?: never } |
+  { method?: 'GET'; body?: never; idempotencyKey?: never; download?: 'csv' })
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   let url: URL
@@ -81,11 +83,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     throw new ApiError(0, 'configuration_error', 'The API origin is invalid.')
   }
 
-  const headers = new Headers({ Accept: 'application/json' })
+  const headers = new Headers({ Accept: options.download ? 'text/csv' : 'application/json' })
+  if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
   if (options.token && url.pathname.startsWith('/api/v1/')) headers.set('Authorization', `Bearer ${options.token}`)
   const multipart = options.body instanceof FormData
   if (options.body && !multipart) headers.set('Content-Type', 'application/json')
-  const timeout = AbortSignal.timeout(12_000)
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 12_000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
 
   let response: Response
@@ -100,6 +103,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       redirect: 'error',
       cache: 'no-store',
     })
+    if (response.ok && options.download && response.headers.get('content-type')?.startsWith('text/csv')) {
+      return await response.blob() as T
+    }
     payload = await response.json().catch(() => {
       signal.throwIfAborted()
       return null
@@ -119,7 +125,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       retryAfterSeconds(response.headers.get('Retry-After')),
     )
   }
-  if (!isRecord(payload)) throw new ApiError(response.status, 'invalid_response', 'The backend returned an unexpected response.')
+  if (options.download || !isRecord(payload)) throw new ApiError(response.status, 'invalid_response', 'The backend returned an unexpected response.')
   return payload as T
 }
 

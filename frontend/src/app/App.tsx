@@ -12,6 +12,7 @@ const Landing = lazy(() => import('../features/landing/Landing'))
 const AuthPage = lazy(() => import('../features/auth/AuthPage'))
 const Workspace = lazy(() => import('../features/workspace/Workspace'))
 const Overview = lazy(() => import('../features/workspace/Overview'))
+const Metrology = lazy(() => import('../features/metrology/Metrology'))
 const PendingModule = lazy(() => import('../features/workspace/ModulePages').then((module) => ({ default: module.PendingModule })))
 const ResearchPage = lazy(() => import('../features/workspace/ModulePages').then((module) => ({ default: module.ResearchPage })))
 
@@ -57,6 +58,7 @@ export default function App() {
           <Route element={<Protected />}>
             <Route path="/app" element={<Workspace />}>
               <Route index element={<Overview />} />
+              <Route path="metrology" element={<Metrology />} />
               {moduleRoutes.map(({ name, path, summary, phase }) => <Route key={path} path={path} element={<PendingModule title={name} description={summary} phase={phase} />} />)}
               <Route path="wafers/:waferId" element={<PendingModule title="Wafer detail" description="Prediction history, feature attribution and physical observations for one wafer." phase="4.4.3" />} />
               <Route path="research" element={<ResearchPage />} />
