@@ -1,10 +1,26 @@
-# Proposed system architecture
+# System architecture
+
+Phase 4.4.1 implements the React, TypeScript, Vite and Tailwind frontend in
+`frontend/`. React Router separates the public site and authentication pages
+from the protected workspace. The workspace includes an Overview, research
+notes and a responsive inspector column. The later routes document their
+planned scope. Radix supplies accessible dialog, menu and tooltip behavior.
+The public site uses scoped, lazily loaded GSAP choreography, original prerendered material artwork and an original SVG fallback.
+[Frontend architecture and setup](../frontend/README.md)
+
+The browser fetch client scopes authorization to the configured API origin.
+Registration returns an ID, and sign-in fetches the current user with the
+issued token. The browser keeps the token in memory. The theme is persisted as
+a local preference. Vite proxies API and readiness requests to the existing
+FastAPI service on loopback. Overview reads the owned wafer total and recent
+page, loaded-model evidence and database and model readiness. Static public
+research figures come from a tested projection of committed evidence.
 
 Phase 4.2 implements the FastAPI factory, authentication, health endpoints,
 PostgreSQL schema and trusted model lifecycle. The model has one inference
 slot per process. See [backend setup](../backend/README.md) for local operation.
 
-React/TypeScript/Vite + Tailwind/shadcn + Recharts -> FastAPI /api/v1 -> SQLAlchemy 2 + Alembic + PostgreSQL. Backend modular monolith with routers, schemas, services, repositories and configuration. Existing root `ml/` imported as library, not copied. One engine per backend process, inference synchronous CPU work off async event loop, bounded concurrency; start with one worker to avoid XGBoost oversubscription. Read-only trusted bundle mount. Use SQLAlchemy transactions, explicit ownership filters. No raw CSV needed at inference startup.
+React/TypeScript/Vite + Tailwind/Radix -> FastAPI /api/v1 -> SQLAlchemy 2 + Alembic + PostgreSQL. Recharts remains planned for analytics. Backend modular monolith with routers, schemas, services and configuration. Backend imports the existing root `ml/` as a library. One engine per backend process, inference synchronous CPU work off async event loop, bounded concurrency. Start with one worker to avoid XGBoost oversubscription. Read-only trusted bundle mount. Use SQLAlchemy transactions and explicit ownership filters. Inference startup needs the trusted bundle.
 
 Suggested layout:
 ```

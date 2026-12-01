@@ -45,6 +45,11 @@ logs/
 node_modules/
 dist/
 build/
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/.visual-review/
+/frontend/.visual-review-refined/
+/docs/design/references/
 
 # IDE and operating system files
 .DS_Store

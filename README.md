@@ -10,7 +10,7 @@ Predictions are in dataset units. External validation, physical units, operation
 
 Phase 4.2 provides a local FastAPI backend with PostgreSQL and Alembic, registration and bearer-token authentication, Swagger UI, and liveness and readiness checks. Startup verifies the trusted model bundle and loads it once per process. PostgreSQL enforces ownership for job, wafer, prediction, and measurement records. [Backend setup](backend/README.md) · [Testing evidence](docs/testing_report.md)
 
-Phase 4.3 starts with an authenticated single-prediction workflow that records an ingestion job and persists the wafer and model output. CSV ingestion, history, and measurement attachment follow. The frontend, analytics, replay, assistant, and deployment remain planned. [Implementation plan](docs/implementation_plan.md)
+Phase 4.3 implements single-wafer prediction, batch CSV ingestion, wafer history, local TreeSHAP and physical measurement attachment. Phase 4.4.1 is complete with an approved cinematic research site, API-backed authentication and a protected engineering Overview verified by the user against the live backend. Phase 4.4.2 Virtual Metrology frontend is next. [Frontend setup](frontend/README.md) · [Implementation plan](docs/implementation_plan.md)
 
 ## Dataset
 

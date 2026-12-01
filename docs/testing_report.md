@@ -1,5 +1,86 @@
 # Testing plan and evidence ledger
 
+## Phase 4.4.1 user acceptance
+
+The user explicitly reported the following at phase closure, separately from the automated browser fixture results.
+
+- Approved the refined cinematic landing page after visual review.
+- Accepted the established creative direction.
+- Confirmed successful live authentication.
+- Confirmed verification of genuine backend-connected workspace data.
+
+The expected demonstration baseline is 21 wafers, model version `1.0.0`, and 1,042 reserved chronological test observations. The expected MAPE is approximately 0.786179% for thickness and 0.836203% for resistance. These are reference values. The user reported workspace verification at the workflow level and supplied no individual field readings for this acceptance record.
+
+Phase 4.4.1 is complete. Phase 4.4.2 Virtual Metrology frontend is next.
+
+## Phase 4.4.1 cinematic refinement
+
+The December 1, 2026 refinement reused the existing dependency pins and production preview on Edge. Browser authentication checks intercepted API requests with synthetic fixtures. The landing comparison and attributions use the verified development observation V612558718.
+
+| Production and regression checks | Result |
+| --- | --- |
+| `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run build` | Passed. Vite emitted 1,839 transformed modules. |
+| `npm.cmd test` | 21 passed across three files in 14.54 seconds. |
+| `npm.cmd run test:browser` | Seven passed in 23.9 seconds. Checks include decode failure, scroll reversal, both visible pipeline endpoints, target selection, research precision, navigation cleanup and protected routes. |
+| Scoped axe checks | Zero violations on the dark landing and sign-in, light reduced-motion landing, and dark and light fixture workspaces. |
+| Browser errors | The fixture suite observed no unexpected asset errors, uncaught page errors or unexpected console errors. |
+| Integrity | Read-only SHA-256 comparison matched seven files against the local 1.0.0 manifest and committed serialization record. The backend, research sources, split manifest and dependency pins were unchanged. No application database writes. |
+
+The original screenshots remain in `frontend/.visual-review/`. The final desktop, tablet and mobile captures, side-by-side comparison, sampled scroll walkthrough and timing records are in `frontend/.visual-review-refined/`. Both folders are Git-ignored. The screenshots show early, intermediate and separated plates, pipeline entry and exit, both attribution targets, workspace reveal, authentication, light theme and reduced motion. Document widths matched the 320, 390, 820, 960 and 1440 CSS pixel viewports in the responsive probe. The first three used normal flow.
+
+Early browser captures exposed an unreliable SVG image-load handoff. Explicit image decoding now gates the change from the vector artwork, with a fallback for missing decode support and rejected decodes. Review of the first rendered version led to wider plate separation, an earlier leftward transition to clear incoming text, and stronger diagram contrast and output labels. The screenshot walkthrough samples scroll positions at fixed steps and has its own playback timing.
+
+The three original WebP plates occupy 272,248 bytes combined. Vite reported 119.72 kB gzip for the entry, 4.34 kB for the landing chunk, 1.93 kB for the shared material component, 45.34 kB for choreography and 9.80 kB for CSS. The pre-refinement entry, landing, choreography and CSS figures were 119.74, 3.29, 45.15 and 8.67 kB respectively.
+
+A 3.9-second scroll probe on headless Edge at 1440 × 900 recorded 182 animation-frame intervals with a 16.7 ms median, 17.0 ms p95 and 416.7 ms maximum on a fresh visit. After the images and fonts settled, the first traversal recorded a 166.7 ms maximum and the repeated traversal recorded a 17.1 ms maximum across 234 intervals. Artwork uses individually transformed HTML images; the earlier SVG-image prototype had a 200 ms maximum on its first settled traversal. These local timing samples include browser startup and rendering variability. Initial hitches remain visible in the timing record. Hardware-device, cross-browser and matched pre-refinement performance comparisons remain unmeasured.
+
+The existing backend regression baseline is 194 passing tests. Backend code and configuration remained unchanged, so the suite was not rerun for Phase 4.4.1.
+
+## Phase 4.4.1 frontend verification
+
+On December 1, 2026, the frontend checks ran on Windows with Node.js 24.14.0,
+npm 11.9.0 and the frontend package manifest and lockfile.
+
+| Check | Observed result |
+|---|---|
+| `npm.cmd run typecheck` and `npm.cmd run lint` | Both exited successfully. |
+| `npm.cmd test` | 21 Vitest tests passed across three files in 13.01 seconds. |
+| `npm.cmd run build` | Vite 8.4.0 produced the production SPA. The bundling step reported 742 ms. The GSAP chunk was 45.15 kB gzip. |
+| `npm.cmd run test:browser` | Six Playwright tests passed in 18.2 seconds on Microsoft Edge against a local production preview. |
+
+Synthetic API fixtures covered valid and invalid login, ID-only registration,
+duplicate registration, rate limits, protected redirects, expiration, logout,
+owner-paginated wafer and model payloads, degraded readiness and empty or
+unavailable data states. A separate test compared the public research projection
+against committed evidence. Browser checks covered reversible wafer motion,
+pinned pipeline and path progression, perspective reveal, resize and
+reduced-motion cleanup, dark and light themes, sidebar collapse, keyboard
+dismissal of mobile navigation and refresh behavior. The selected axe scans
+reported zero violations. Browser tests reported no uncaught page errors or
+unexpected console or asset errors.
+
+The browser review captured 15 screenshots in the Git-ignored
+`frontend/.visual-review/` folder at desktop (1440 × 900), tablet (820 × 1024)
+and mobile (390 × 844) sizes. Reviewed views include all landing chapters,
+sign-in, registration, both workspace themes, and mobile navigation. Workspace
+screenshots use synthetic API fixtures. Review refinements addressed the type
+reveal, authentication illustration contrast, neutral missing-value labels,
+and the mobile table overflow instruction. Early desktop test runs found a
+transform assertion sensitive to SVG serialization and a path animation that
+rounded intermediate values. The final suite checks geometric reversal and
+fractional SVG path progression. The Windows execution session retained the
+auto-started preview process on early runs. The final browser run reused a
+separately managed preview.
+
+Browser tests intercepted API traffic. The agent did not access the application
+database or sign in to the demonstration account. No backend code or
+configuration changed, so the 194-test backend regression baseline was not
+rerun. Read-only SHA-256 verification matched all seven local trusted bundle
+files to the 1.0.0 manifest and committed serialization evidence. Git showed
+no edits to the protected research files or staged changes.
+
+The separate user acceptance record closes the phase. [User acceptance](#phase-441-user-acceptance) · [Frontend setup](../frontend/README.md)
+
 ## Phase 4.3.5 automated verification
 
 The complete regression run reported **194 passed in 21.36 seconds**, with
