@@ -8,6 +8,8 @@ import { WarningDetails } from './SingleWafer'
 import { FilePicker } from './FilePicker'
 import { SubmissionFeedback } from './SubmissionFeedback'
 import { useSubmission } from './useSubmission'
+import { Link } from 'react-router'
+import { waferPath } from '../explorer/contracts'
 
 type Format = 'prediction' | 'historical'
 interface Upload { file: File; format: Format }
@@ -81,7 +83,7 @@ function Results({ result }: { result: BatchResult }) {
         <td><details><summary>{row.warnings.codes.length ? row.warnings.codes.length + ' warning codes' : 'Diagnostics'}</summary>
           <WarningDetails warnings={row.warnings} /></details></td>
         <td><details><summary>View IDs</summary><dl className="metrology-details">
-          <dt>Wafer ID</dt><dd>{row.wafer_id}</dd><dt>Prediction ID</dt><dd>{row.prediction_id}</dd>
+          <dt>Wafer ID</dt><dd><Link className="underline" to={waferPath(row.wafer_id)}>{row.wafer_id}</Link></dd><dt>Prediction ID</dt><dd>{row.prediction_id}</dd>
         </dl></details></td>
       </tr>)}
     </DataTable>

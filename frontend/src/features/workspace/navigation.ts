@@ -4,7 +4,7 @@ export const navigation = [
   { group: 'Workspace', routes: [
     { name: 'Overview', path: '', Icon: Gauge, summary: 'Your local research workspace.', phase: '' },
     { name: 'Virtual Metrology', path: 'metrology', Icon: Microscope, summary: 'Single-wafer predictions, APC inputs and batch CSV ingestion.', phase: '' },
-    { name: 'Wafer Explorer', path: 'wafers', Icon: Layers3, summary: 'Wafer records, prediction history and physical measurement comparison.', phase: '4.4.3' },
+    { name: 'Wafer Explorer', path: 'wafers', Icon: Layers3, summary: 'Wafer records, prediction history and physical measurement comparison.', phase: '' },
   ] },
   { group: 'Monitoring', routes: [
     { name: 'Quality Monitoring', path: 'quality', Icon: Activity, summary: 'Review measured quality labels and observed material properties.', phase: '4.5' },

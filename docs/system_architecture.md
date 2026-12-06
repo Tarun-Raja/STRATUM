@@ -3,8 +3,8 @@
 Phase 4.4.1 implements the React, TypeScript, Vite and Tailwind frontend in
 `frontend/`. React Router separates the public site and authentication pages
 from the protected workspace. The workspace includes an Overview, research
-notes and a responsive inspector column. The later routes document their
-planned scope. Radix supplies accessible dialog, menu and tooltip behavior.
+notes, Virtual Metrology, Wafer Explorer and a responsive inspector column.
+Radix supplies accessible dialog, menu and tooltip behavior.
 The public site uses scoped, lazily loaded GSAP choreography, original prerendered material artwork and an original SVG fallback.
 [Frontend architecture and setup](../frontend/README.md)
 
@@ -15,6 +15,15 @@ a local preference. Vite proxies API and readiness requests to the existing
 FastAPI service on loopback. Overview reads the owned wafer total and recent
 page, loaded-model evidence and database and model readiness. Static public
 research figures come from a tested projection of committed evidence.
+
+Phase 4.4.3 adds the protected `/app/wafers` registry and `/app/wafers/{uuid}`
+investigation route. The registry uses the existing owner-scoped equipment,
+ingestion-job and processing-start filters with server pagination. Wafer detail
+reads the stored inputs, prediction history and physical observations. The
+explanation endpoint computes both Local TreeSHAP targets for the latest
+persisted prediction. Explicit confirmation attaches the single immutable
+observation allowed per wafer, and a fresh detail read supplies the comparison.
+[Explorer behavior and limitations](../frontend/README.md#wafer-explorer)
 
 Phase 4.2 implements the FastAPI factory, authentication, health endpoints,
 PostgreSQL schema and trusted model lifecycle. The model has one inference

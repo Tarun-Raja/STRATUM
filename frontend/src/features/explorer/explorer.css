@@ -1,0 +1,81 @@
+.wafer-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+.wafer-view .page-heading { margin-bottom: .45rem; overflow-wrap: anywhere; }
+.wafer-view h2 { font-size: 1.25rem; letter-spacing: -.025em; }
+.wafer-view h3 { font-size: 1.05rem; }
+.wafer-panel { min-width: 0; padding: clamp(1rem, 2.3vw, 1.65rem); border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); }
+.wafer-stack { display: grid; gap: 1rem; min-width: 0; }
+.wafer-panel p { max-width: 85ch; }
+.wafer-fields, .wafer-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.wafer-fields label, .wafer-stack label { display: grid; align-content: start; gap: .3rem; font-size: .9rem; min-width: 0; }
+.wafer-fields input { min-width: 0; }
+.wafer-filters summary { cursor: pointer; font: 600 1.2rem/1.3 var(--display); }
+.wafer-filters form { margin-top: 1rem; }
+.wafer-scroll-hint { display: none; font-size: .82rem; color: var(--muted); }
+@media (max-width: 1150px) { .wafer-scroll-hint { display: block; } }
+.wafer-actions, .wafer-targets { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.wafer-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .8rem; }
+.wafer-toolbar label { display: flex; align-items: center; gap: .65rem; color: var(--muted); font-size: .88rem; }
+.wafer-toolbar .input { min-height: 2.6rem; }
+.wafer-results > .wafer-toolbar { padding: 1rem; }
+.wafer-results { min-width: 0; }
+.wafer-lookup summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding-block: .3rem; }
+.wafer-lookup form { align-items: end; padding-block: .7rem; }
+.wafer-lookup label { width: min(100%, 25rem); }
+.wafer-results td:last-child { white-space: normal; min-width: 9rem; overflow-wrap: anywhere; }
+.wafer-results .table-scroll small { display: block; color: var(--muted); font: .75rem/1.65 var(--technical); }
+.wafer-results .table-scroll a { display: inline-block; }
+.wafer-results footer { border-top: 1px solid var(--line); }
+.wafer-back { display: inline-flex; align-items: center; gap: .5rem; justify-self: start; color: var(--action); font-size: .9rem; }
+.wafer-back svg { width: 1rem; }
+.wafer-sections { display: flex; flex-wrap: wrap; gap: .2rem .4rem; border-bottom: 1px solid var(--line); }
+.wafer-sections a { padding: .65rem .75rem; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 550; }
+.wafer-sections a[aria-current] { border-color: var(--action); color: var(--action); background: var(--selected); }
+.wafer-facts { row-gap: .75rem; }
+.wafer-facts > div { min-width: 0; border-top: 1px solid var(--line); padding-top: .6rem; }
+.wafer-facts dt, .wafer-chart-axis, .wafer-disclosure summary span { color: var(--muted); font-size: .82rem; }
+.wafer-facts dd, .wafer-inputs, .wafer-chart-label { font: .9rem/1.6 var(--technical); overflow-wrap: anywhere; }
+.wafer-id code { display: block; user-select: all; overflow-wrap: anywhere; }
+.wafer-timestamp summary, .wafer-warning summary { cursor: pointer; }
+.wafer-timestamp summary { position: relative; }
+.wafer-timestamp time { display: inline-grid; vertical-align: top; }
+.wafer-timestamp time span { white-space: nowrap; }
+.wafer-timestamp code, .wafer-warning code { white-space: normal; overflow-wrap: anywhere; }
+.wafer-warning summary { color: var(--warning); }
+.wafer-warning ul { margin-top: .35rem; }
+.wafer-stack label.wafer-precision { display: flex; align-items: center; gap: .55rem; justify-self: start; cursor: pointer; }
+.wafer-precision input { accent-color: var(--action); width: 1rem; height: 1rem; }
+.wafer-comparison { min-width: 0; }
+.wafer-comparison table { font-variant-numeric: tabular-nums; }
+.wafer-comparison thead th { white-space: normal; }
+.wafer-comparison th, .wafer-comparison td, .wafer-comparison th:first-child { padding-inline: clamp(.55rem, 1vw, .9rem); }
+.wafer-comparison td { font-family: var(--technical); }
+.wafer-comparison th:not(:first-child), .wafer-comparison td { text-align: right; }
+.wafer-id .button { font: .76rem var(--body); min-height: 1.8rem; padding: .2rem .5rem; color: var(--action); }
+.wafer-summary .wafer-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wafer-summary dd { color: var(--prediction); font-size: clamp(1.05rem, 2vw, 1.65rem); }
+.wafer-summary.measured dd { color: var(--measurement); }
+.wafer-disclosure { border-top: 1px solid var(--line); min-width: 0; }
+.wafer-disclosure summary { padding: .7rem 0; cursor: pointer; }
+.wafer-disclosure summary span { margin-left: .6rem; }
+.wafer-disclosure pre { overflow-x: auto; }
+.wafer-disclosure ul { padding-inline-start: 1.4rem; list-style: disc; }
+.wafer-inputs div { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; border-top: 1px solid var(--line); padding: .4rem; }
+.wafer-inputs dd { text-align: right; user-select: all; }
+.wafer-record { border-top: 1px solid var(--line); padding-top: 1rem; }
+.wafer-chart { border-block: 1px solid var(--line); padding-block: 1rem; }
+.wafer-chart-axis { display: grid; grid-template-columns: 1fr auto 1fr; font-family: var(--technical); margin-top: 1rem; }
+.wafer-chart-axis span:last-child { text-align: right; }
+.wafer-chart li { padding-block: .35rem; }
+.wafer-chart-label { display: flex; justify-content: space-between; gap: .7rem; font-size: .82rem; }
+.wafer-track { position: relative; height: .75rem; background: var(--raised); }
+.wafer-track::after { content: ''; position: absolute; left: 50%; inset-block: -2px; border-left: 1px solid var(--muted); }
+.wafer-track i { position: absolute; top: .18rem; bottom: .18rem; }
+.wafer-track .positive { left: 50%; background: var(--positive); }
+.wafer-track .negative { right: 50%; background: var(--attribution-negative); }
+.wafer-confirm { border-left: 3px solid var(--warning); padding: 1rem; background: var(--raised); }
+@media (max-width: 600px) {
+  .wafer-summary .wafer-facts { grid-template-columns: 1fr; }
+  .wafer-sections a { padding: .65rem .5rem; }
+  .wafer-fields { grid-template-columns: minmax(0, 1fr); }
+  .wafer-results .table-scroll small { white-space: normal; overflow-wrap: anywhere; max-width: 14rem; }
+}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../app/App'
+import { detail } from './explorerFixtures'
 import { envelope, model, ready, token, user, wafers } from './fixtures'
 
 const mockFetch = vi.fn<typeof fetch>()
@@ -10,6 +11,7 @@ const paths: Record<string, unknown> = {
   '/api/v1/auth/login': token,
   '/api/v1/auth/me': user,
   '/api/v1/wafers': wafers,
+  ['/api/v1/wafers/' + detail.id]: detail,
   '/api/v1/models/current': model,
   '/health/ready': ready,
 }
@@ -87,10 +89,10 @@ describe('STRATUM application', () => {
   })
 
   it('guards a deep route and restores it after login plus profile retrieval', async () => {
-    const interaction = open('/app/wafers/test-wafer')
+    const interaction = open('/app/wafers/' + detail.id)
     await fillLogin(interaction)
-    expect(await screen.findByRole('heading', { name: 'Wafer detail' })).toBeVisible()
-    expect(screen.getByText('Planned · Phase 4.4.3')).toBeVisible()
+    expect(await screen.findByRole('heading', { name: detail.source_wafer_id! })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Manufacturing record' })).toBeVisible()
     const [, request] = mockFetch.mock.calls.find(([url]) => String(url).endsWith('/auth/me'))!
     expect(new Headers(request?.headers).get('Authorization')).toBe(`Bearer ${token.access_token}`)
     expect(Object.values(localStorage)).not.toContain(token.access_token)

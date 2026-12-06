@@ -63,8 +63,8 @@ export default function Overview() {
       <PageHeader title="Overview" description="Review your wafer records, trusted model and local research environment." />
       <WorkspaceColumns inspector={<><ReadinessPanel /><section className="workspace-panel workflow-panel">
         <h2>Engineering workflows</h2>
-        <Link to="/app/metrology"><span>Virtual Metrology<small>Planned</small></span><ArrowUpRight aria-hidden="true" /></Link>
-        <Link to="/app/wafers"><span>Wafer Explorer<small>Planned</small></span><ArrowUpRight aria-hidden="true" /></Link>
+        <Link to="/app/metrology"><span>Virtual Metrology<small>Available</small></span><ArrowUpRight aria-hidden="true" /></Link>
+        <Link to="/app/wafers"><span>Wafer Explorer<small>Available</small></span><ArrowUpRight aria-hidden="true" /></Link>
         <Link to="/app/research"><span>Research documentation<small>Available</small></span><ArrowUpRight aria-hidden="true" /></Link>
       </section></>}>
         <dl className="workspace-stats">

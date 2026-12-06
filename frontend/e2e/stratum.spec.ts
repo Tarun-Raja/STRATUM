@@ -1,3 +1,4 @@
+import { schema as explorerSchema } from '../src/tests/explorerFixtures'
 import AxeBuilder from '@axe-core/playwright'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,9 +38,10 @@ test.beforeEach(async ({ page }) => {
     expect(request.headers().authorization).toBe(`Bearer ${token.access_token}`)
     if (pathname === '/api/v1/auth/me') return route.fulfill({ json: user })
     if (pathname === '/api/v1/wafers') {
-      expect(search).toBe('?limit=5&offset=0')
+      expect(['?limit=5&offset=0', '?limit=25&offset=0']).toContain(search)
       return route.fulfill({ json: wafers })
     }
+    if (pathname === '/api/v1/models/schema') return route.fulfill({ json: explorerSchema })
     if (pathname === '/api/v1/models/current') return route.fulfill({ json: model })
     throw new Error(`Unexpected browser fixture request: ${pathname}`)
   })
@@ -136,6 +138,7 @@ test('metrology imports schema-shaped inputs, downloads a template and saves ord
   await expect(page.getByLabel(sensor!, { exact: true })).toHaveValue('0.125')
   await page.getByRole('button', { name: 'Run prediction' }).click()
   await expect(page.getByText('Prediction saved')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'synthetic-wafer', exact: true })).toHaveAttribute('href', '/app/wafers/synthetic-wafer')
   await checkAccessibility(page)
   await capture(page, 'metrology-single-fixture')
   if (process.env.STRATUM_CAPTURE) await page.screenshot({ path: '.visual-review-refined/metrology-picker-dark.png', fullPage: true })
@@ -167,6 +170,7 @@ test('metrology imports schema-shaped inputs, downloads a template and saves ord
   await page.getByRole('button', { name: 'Upload and predict' }).click()
   const rows = page.getByRole('table', { name: 'Saved predictions in CSV order' }).getByRole('row')
   await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1).locator('a')).toHaveAttribute('href', '/app/wafers/synthetic-wafer-1')
   await expect(rows.nth(1).getByRole('rowheader')).toHaveText('1')
   await expect(rows.nth(2).getByRole('rowheader')).toHaveText('2')
   await rows.nth(1).getByText('1 warning codes').click()
@@ -344,7 +348,7 @@ test('mobile layout has no page overflow and navigation uses a keyboard-dismissa
   await trigger.click()
   await drawer.getByRole('link', { name: 'Wafer Explorer' }).click()
   await expect(page).toHaveURL('/app/wafers')
-  await expect(page.getByText('Planned · Phase 4.4.3')).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Owned wafer observations' })).toBeVisible()
   await page.reload()
   await expect(page).toHaveURL('/login')
 })

@@ -141,8 +141,8 @@ export const authApi = {
 }
 
 export const workspaceApi = {
-  wafers: (token: string, signal: AbortSignal) =>
-    apiRequest<WaferPage>('/api/v1/wafers?limit=5&offset=0', { token, signal }).then(validateWaferPage),
+  wafers: (token: string, signal: AbortSignal, query = 'limit=5&offset=0') =>
+    apiRequest<WaferPage>('/api/v1/wafers?' + query, { token, signal }).then(validateWaferPage),
   model: (token: string, signal: AbortSignal) =>
     apiRequest<CurrentModel>('/api/v1/models/current', { token, signal }).then(validateCurrentModel),
 }

@@ -1,5 +1,62 @@
 # Testing plan and evidence ledger
 
+## Phase 4.4.3 Wafer Explorer
+
+On December 6, 2026, local HEAD, the remote-tracking branch and the remote branch on GitHub matched `eb0d8241424dea1541cdb526f72a7de2ea16108d`. The only pre-existing untracked entry was `Microsoft/`. The Phase 4.4.2 baseline included 25 passing Vitest tests, eight browser tests before the picker refinement, and a focused passing browser rerun afterward.
+
+| Initial Phase 4.4.3 check | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Passed with strict TypeScript. |
+| `npm.cmd run lint` | Passed. |
+| `npm.cmd test` | **52 passed** in five files, 15.75 seconds. All Explorer observations and writes in tests used synthetic responses. |
+| `npm.cmd run build` | Passed using the existing dependencies with Node 24.14.0 and npm 11.9.0. |
+| `npm.cmd run test:browser` | **12 passed** in 24.7 seconds on Edge against the production preview. Every application API and health request was intercepted. |
+| Selected axe scans | **Zero violations reported** in six Explorer scans and eight existing scans using WCAG 2/2.1 A and AA tags. Explorer scans covered registry, both SHAP targets across two themes, physical comparison, attachment and confirmation. |
+| Integrity | The local 1.0.0 manifest file set and each of seven payload SHA-256 digests matched the serialization manifest in Git HEAD. Protected research paths, backend, migration revision and dependency files had no changes. |
+| Backend baseline | **194 passed** in the previous backend closure run. This frontend phase did not rerun the backend suite or write to the application database. |
+
+The tests exercise owner-authenticated requests, URL filters and pagination, fractional timestamp bounds, stale reads, deep links, session expiry, read-only APC inputs, schema outages, multiple predictions and legacy diagnostics. Explanation cases exercise both signed scales, exact values, null inputs, remainder and reconstruction fields, version mismatch, capacity, unavailable model, invalid requests and failed integrity checks. Measurement cases exercise complete and partial forms, identity and provenance restrictions, duplicate clicks, conflicts, immutable confirmation, keyed retry after an uncertain response and a detail reread, explicit discard, fresh keys and refreshed comparisons. Missing pairs and an unavailable APE remain distinguishable from zero. Existing browser tests also verified both file pickers and saved-wafer links.
+
+An intermediate lint run caught an obsolete import after sharing schema retrieval. A later typecheck and build caught a missing optional type in the restored measurement review state. Both were corrected. The first browser run passed all scenarios but its Windows preview remained running during teardown. The final browser run used the documented separately managed preview and asserted the exact baseline, fitted output and all four reconstruction diagnostics. A concurrent Vitest run reported 51 passes and one failed wait for the lazy-loaded Virtual Metrology editor. Its test now waits up to three seconds for that specific heading. A separate complete Vitest rerun passed all 52 tests.
+
+### Visual review and live gate
+
+Inspected 17 **synthetic browser fixture** screenshots in the ignored `frontend/.visual-review-refined/explorer/` directory. The review covered the populated and filtered registry, pagination, metadata, inputs, history, both attributions, observation comparison and confirmation, loading, empty and error states, dark and light themes, and 390-, 820- and 1440-pixel layouts. The initial phone layout pushed the registry below its filters. The revised phone layout opens with collapsed filters and visible records. Wide tables support horizontal scrolling with a visible cue. To regenerate Explorer captures against a fresh production build, set `$env:STRATUM_EXPLORER_CAPTURE = '1'` and `$env:STRATUM_BROWSER_CHANNEL = 'msedge'` before running the browser suite.
+
+### Targeted presentation refinements
+
+TypeScript, ESLint and the production build passed. The complete Vitest suite passed **55 tests** across six files in 19.25 seconds. The complete Edge Playwright suite passed **12 tests** in 29.3 seconds against the production preview. The suites used synthetic API responses and verified accessible exact values, target precision, signed and tiny nonzero values, percentage formatting, original timestamps, editable equipment suggestions, and keyboard warning disclosures. Seven Explorer axe scans and eight existing scans reported zero violations. The comparison region had no horizontal overflow at 1280 and 1440 CSS pixels with rounded values. At 390 pixels, wide tables scroll within the page. I inspected dark and light desktop and mobile captures in the ignored `frontend/.visual-review-refined/explorer-16b/` directory.
+
+During refinement, test selectors were updated for the schema request and the additional precision disclosures. Browser and axe checks surfaced a timestamp label mismatch and mobile overflow from the screen-reader label inside the registry table. The final checks passed after the label and its positioning were corrected. Protected research, backend contracts, migration and dependency files had no changes. The bundle manifest file set and all seven SHA-256 payload checks matched Git HEAD. Codex performed no application database writes.
+
+### Genuine live verification reported by the user
+
+The user approved the overall desktop direction and verified a populated registry with combined equipment and historical ingestion-job filters. For V612558718, the user inspected metadata, searched the stored inputs, reviewed persisted prediction history, switched both Local TreeSHAP targets, changed the feature count between 10 and 1, and compared the existing physical measurement. Resistance reconstruction diagnostics matched previously verified exports. A separate offline check of the saved genuine detail verified the reported manufacturing metadata, APC counts, stored feature value and latest prediction identity.
+
+| V612558718 evidence | Live observation |
+| --- | --- |
+| Internal UUID and source row | `a2d3b4a7-627e-4ebc-b602-df39959f52be`, row 17 |
+| Manufacturing metadata | `equipment_1`, `machine_4`, lot `V7180107`, batch `13587633` |
+| APC snapshot | 74 available, 36 missing, `T_DEP1_PROCESS` = 16.256697185173113 |
+| Prediction | Model `1.0.0`, ID `b2d06761-1d22-423f-bfb5-51dd5777e947` |
+
+The user supplied screenshots of the immutable confirmation and successful comparison for historical wafer **V612515011**, UUID `df6613e1-e507-42b3-9dd8-9215b2981f80`. The confirmation showed `infineon_alcu`, reference `apc_spc_AlCu_inputs_outputs.csv`, exact source ID `V612515011`, and unavailable measurement event time. The stored comparison associated model `1.0.0`, prediction `2c74bf0a-8f84-4c03-8014-65afb3ccccf6`, measurement `c7fc7320-977e-4a0a-8029-ae5684dffba6` and measurement job `19a514f8-1d60-4ab1-9f44-cedb9a5daf60`.
+
+| Target | Predicted | Measured | Signed residual | Individual APE |
+| --- | ---: | ---: | ---: | ---: |
+| Thickness | 152.00534057617188 | 152.20442179070992 | +0.19908121453804029 | ≈ 0.130798574835% |
+| Resistance | 0.00288702012039721 | 0.0028849873583395 | −0.00000203276205771024 | ≈ 0.070459998788% |
+
+The existing read-only extractor independently matched both measured means to the unique V612515011 row in the original local CSV. Recomputing the supplied pairs with binary64 arithmetic reproduced both signed residuals and APE values of `0.13079857483496027%` and `0.07045999878766292%`. This check used local evidence and performed zero application database writes.
+
+The detailed user report covers the workflows listed above. Reload persistence, exhaustive pagination, restoration of the registry query on return, `top_n=20`, and individual mobile and light-theme observations were outside that detailed report. [Read-only walkthrough](../frontend/README.md#live-wafer-explorer-verification)
+
+### Phase 4.4.3 final user acceptance
+
+On December 7, 2026, the user reported completing the final live and visual verification and responded **“Verified, proceed.”** The checklist covered registry presentation and equipment suggestions, readable warning labels, target-aware Local TreeSHAP formatting, access to exact values, measurement comparison and persistence, and theme and responsive presentation. This was a general acceptance of the checklist. The detailed genuine evidence above and the automated synthetic results remain the records for individual checks.
+
+Phase 4.4.3 is complete. Documentation closure reused the final refinement baseline of **55 Vitest tests**, **12 Edge Playwright tests** and **zero reported axe violations across 15 scans**, with passing TypeScript, ESLint and production build checks. The previous 194-pass backend baseline remains on record. The regression suites were not rerun during documentation closure. Phase 4.4.4, Model Analytics frontend, is next.
+
 ## Phase 4.4.2 Virtual Metrology frontend
 
 On December 1, 2026, `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd run build` passed. `npm.cmd test` reported **24 passing tests** in four files. The complete `npm.cmd run test:browser` suite reported **eight passing tests** on Edge against the production preview. Browser API traffic used synthetic responses with the committed 110-sensor schema. The new smoke test covered the protected route, JSON import, an exact prediction payload, template bytes, multipart CSV submission, row and column diagnostics, ordered results, job lookup and both layouts at 390 CSS pixels. Selected axe scans of both modes reported zero violations. Vitest covered invalid inputs, duplicate submission protection, heuristic warnings and original-key retry.

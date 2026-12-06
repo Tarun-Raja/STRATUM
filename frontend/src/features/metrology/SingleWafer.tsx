@@ -1,16 +1,18 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Input } from '../../components/ui/controls'
 import { Empty, Failure, Loading, Status } from '../../components/ui/data'
-import { ApiError, apiRequest } from '../../lib/api/client'
+import { apiRequest } from '../../lib/api/client'
 import { useAuth } from '../auth/useAuth'
-import { useResource } from '../workspace/useResource'
+import { useModelSchema } from './useModelSchema'
 import type { ModelSchema, SingleResult, Warnings } from './contracts'
 import { groupFor, importInputs, parseSensor, prepareInputs } from './inputs'
 import type { Editor, SensorInputs } from './inputs'
 import { FilePicker } from './FilePicker'
 import { SubmissionFeedback } from './SubmissionFeedback'
 import { useSubmission } from './useSubmission'
+import { Link } from 'react-router'
+import { waferPath } from '../explorer/contracts'
 
 export function WarningDetails({ warnings }: { warnings: Warnings }) {
   return <div className="metrology-stack">
@@ -150,7 +152,7 @@ function SingleEditor({ schema }: { schema: ModelSchema }) {
         <dl className="metrology-details">
           <dt>Model version</dt><dd>{saved.model_version}</dd>
           <dt>Equipment</dt><dd>{row.equipment ?? 'Missing'}</dd>
-          <dt>Wafer ID</dt><dd>{saved.wafer_id}</dd>
+          <dt>Wafer ID</dt><dd><Link className="underline" to={waferPath(saved.wafer_id)}>{saved.wafer_id}</Link></dd>
           <dt>Prediction ID</dt><dd>{saved.prediction_id}</dd>
           <dt>Job ID</dt><dd>{saved.job_id}</dd>
         </dl>
@@ -162,17 +164,7 @@ function SingleEditor({ schema }: { schema: ModelSchema }) {
 }
 
 export function SingleWafer() {
-  const { authorized } = useAuth()
-  const load = useCallback((signal: AbortSignal) => authorized(async token => {
-    const schema = await apiRequest<ModelSchema>('/api/v1/models/schema', { token, signal })
-    if (!Array.isArray(schema.apc_features) || !schema.apc_features.length ||
-        !schema.apc_features.every(name => typeof name === 'string') ||
-        !Array.isArray(schema.fields?.equipment?.known_categories)) {
-      throw new ApiError(200, 'invalid_response', 'The backend returned an invalid model schema.')
-    }
-    return schema
-  }), [authorized])
-  const [schema, refresh] = useResource(load)
+  const [schema, refresh] = useModelSchema()
   if (schema.kind === 'loading') return <Loading>Loading model input schema</Loading>
   if (schema.kind === 'error') return <Failure onRetry={refresh}>{schema.message}</Failure>
   return <SingleEditor schema={schema.data} />

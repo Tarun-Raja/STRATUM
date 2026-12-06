@@ -1,6 +1,6 @@
 # STRATUM frontend
 
-Phase 4.4.1 delivers a six-chapter public research site, API-backed authentication, and the authenticated Overview and Research pages. Routes for later workflows display their planned phase.
+The frontend includes the six-chapter public research site, authentication, Overview, Research, Virtual Metrology and Wafer Explorer. Phase 4.4.3 is complete following the user's live verification and final acceptance. Phase 4.4.4, Model Analytics frontend, is next.
 
 ## Local setup
 
@@ -53,6 +53,48 @@ print(path)
 ```
 
 Single-wafer and batch submissions persist predictions in the signed-in account. Predictions are estimates for engineering review, and input warnings are heuristic. Physical units and individual prediction uncertainty are unverified. The batch display uses the submission response for its ordered prediction table and the owner-scoped job endpoint for job metadata.
+
+## Wafer Explorer
+
+Open `/app/wafers` after signing in. Apply exact equipment, ingestion-job UUID and processing-start bounds, or open a known internal UUID. Filters, page size and offset are in the URL. The API accepts limits from 1 through 200 and reports the filtered total. Processing bounds use source-local ISO timestamps with seconds, an inclusive lower bound and an exclusive upper bound. The backend exposes neither a global source-wafer-ID search nor list-level measurement availability. Open a record to inspect its measurements.
+
+Single Wafer results, Batch CSV row details and Overview recent records link to `/app/wafers/{uuid}`. Section links select `?section=inputs`, `history`, `explanation` or `measurements`. Overview is the default. Browser Back traverses sections. **Back to registry** restores the source registry query when the investigation originated there. A direct link opens the default registry on return.
+
+| Investigation area | Evidence and behavior |
+| --- | --- |
+| Registry and overview | Owner-scoped `GET /api/v1/wafers` and `GET /api/v1/wafers/{id}`. Manufacturing timestamps retain their original timezone-free representation. Creation and receipt times retain the API offset. Open ingestion job details to request `GET /api/v1/jobs/{id}`. |
+| Process inputs | Stored equipment and all stored APC fields, including nulls, with prefix grouping and feature-name search. `GET /api/v1/models/schema` supplies canonical order. The stored snapshot remains readable when schema retrieval fails. Numeric text preserves the parsed value for copying. |
+| Prediction history | Displays the complete returned history and stored warning structures, including legacy diagnostics. The backend orders by creation time descending, then UUID descending. Heuristic warnings describe input conditions. |
+| Explainability | Opening the section reads `GET /api/v1/wafers/{id}/explanation?top_n=10`. Counts 1–20 are supported. Both targets arrive in one response. Switching targets uses that response. Opening research references separately requests `GET /api/v1/models/current`. |
+| Measurements | The detail response supplies observations, provenance and comparisons. Only explicit confirmation sends `POST /api/v1/wafers/{id}/measurement`. Success rereads detail. The frontend offers attachment only when there is no stored observation. |
+
+Explorer property displays use six decimal places for thickness and nine for resistance. Small terms use scientific notation when appropriate. Individual APE uses four decimal places with a scientific fallback for tiny nonzero percentages. Exact values are available in Prediction history, Explainability and the Measurements precision toggle. Timestamp disclosures show the original API strings. The equipment field offers schema suggestions and accepts arbitrary identifiers. Registry warning disclosures show the exact heuristic codes.
+
+The explanation must match the latest persisted prediction and its model version. Each target has its own zero-centered linear axis, signed contributions and remainder. Expand the exact-value table for original inputs, missing flags, direction and absolute magnitudes. The baseline is the fitted model's starting output. Research MAE improvement uses separately evaluated reference predictors. TreeSHAP aggregates transformed-feature attributions to raw inputs and describes fitted behavior without establishing physical causality. Reconstruction error measures numerical agreement with the fitted output. Paired physical error requires a measurement. Predictions and contributions use dataset units with unverified physical units.
+
+Measurement submission accepts either positive finite mean or both together. Historical provenance locks the original filename and stored source wafer ID. Manual provenance requires a traceable reference, with an optional source wafer ID. An optional measurement event time requires seconds and an explicit timezone. Provenance is caller-supplied and has no independent authentication. The API permits **one permanent observation** per wafer. Omitting a target permanently leaves it unobserved under this contract. Individual residuals use measured minus predicted. Research aggregate bias uses the opposite sign. APE describes one paired target, while MAPE summarizes a population.
+
+Registry and detail reads cancel superseded requests. The authenticated client handles expiry and owner-scoped reads. Pending measurement attempts retain the original payload and key in memory for the signed-in session and wafer, including after a detail reread or navigation. **Retry previous submission** explicitly replays that attempt. **Discard retry** starts a fresh review and allocates a new key on confirmation. A reload or new sign-in ends this retry context. Inspect persisted detail before initiating another submission. Model capacity, compatibility and availability failures affect explanation generation independently of stored evidence.
+
+## Live Wafer Explorer verification
+
+1. Start FastAPI and Vite using the local setup above. Open `http://127.0.0.1:5173/app/wafers` and sign in to the account that owns the historical upload. Try a page size of 10, Next, Previous and reset. Filter on ingestion job `b7f3d172-b1f3-46ba-9cd8-f56e5f8d3fab`. Compare the total with the owned historical upload.
+2. Open **Open a wafer by internal UUID** and enter `a2d3b4a7-627e-4ebc-b602-df39959f52be`. The read-only verification record is source **V612558718**, source row 17, equipment `equipment_1`. Check the manufacturing and ingestion timestamps. In **Process inputs**, inspect 110 APC fields, including 36 nulls. In **Prediction history**, verify model `1.0.0` and prediction `b2d06761-1d22-423f-bfb5-51dd5777e947` against the saved record.
+3. Open **Explainability**, switch targets, change the feature count, and expand the exact values. Check prediction association, baseline, signed terms, remainder and reconstruction. In **Measurements**, compare the following previously verified values in original dataset units. This record already has its permanent observation.
+
+   | Target | Persisted prediction | Physical measurement | Signed residual |
+   | --- | ---: | ---: | ---: |
+   | Mean thickness | 150.79783630371094 | 150.17160998495598 | −0.6262263187549593 |
+   | Mean resistance | 0.0029088386800140142 | 0.0029236149535607 | +0.000014776273546685936 |
+
+4. The historical registry export identifies the **attachment verification record** **V612515011**, UUID `df6613e1-e507-42b3-9dd8-9215b2981f80`, row 6, equipment `equipment_14`, in the same job. The user attached both targets during live verification. Open this record in **Measurements** to inspect the existing attachment and turn on **Show exact measurement and comparison values**.
+5. From the repository root, obtain the candidate’s observed values from the original local CSV with the existing read-only extractor. It checks the title, columns and unique exact source ID and validates the resulting request.
+
+   ```powershell
+   .\.venv-app\Scripts\python.exe -B -m scripts.extract_measurement --wafer-id V612515011
+   ```
+
+6. Compare the extractor output with the existing observation and check the compact and exact views. Review both themes and a narrow viewport. [Live evidence and final acceptance](../docs/testing_report.md#phase-443-final-user-acceptance)
 
 ## Checks and production bundle
 

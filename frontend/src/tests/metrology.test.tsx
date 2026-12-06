@@ -49,7 +49,7 @@ async function open() {
   fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: user.email } })
   fireEvent.change(screen.getByLabelText('Password', { selector: 'input' }), { target: { value: 'synthetic password' } })
   await interaction.click(screen.getByRole('button', { name: 'Sign in' }))
-  await screen.findByRole('heading', { name: 'Parameter editor' })
+  await screen.findByRole('heading', { name: 'Parameter editor' }, { timeout: 3_000 })
   return interaction
 }
 
