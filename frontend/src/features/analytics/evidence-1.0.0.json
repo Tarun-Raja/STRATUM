@@ -1,0 +1,1025 @@
+{
+  "version": "1.0.0",
+  "split": {
+    "total_records": 5208,
+    "train_records": 3331,
+    "validation_records": 834,
+    "test_records": 1042,
+    "purged_development_records": 0,
+    "purged_training_records": 1,
+    "train_start": "2021-07-31 06:51:54",
+    "train_end": "2023-12-26 05:13:18",
+    "validation_start": "2023-12-26 08:01:03",
+    "validation_end": "2024-07-31 13:58:35",
+    "test_start": "2024-07-31 17:05:11",
+    "test_end": "2025-05-31 17:04:14"
+  },
+  "development": 4165,
+  "testLots": 590,
+  "smallGroup": 20,
+  "absentEquipment": [
+    "equipment_11",
+    "equipment_3",
+    "equipment_7"
+  ],
+  "ridge": {
+    "cases": 2,
+    "squaredErrorShare": 98.59438497823356,
+    "bound": 5
+  },
+  "agreement": {
+    "shared_apc_features": 110,
+    "spearman_rank_correlation": 0.8924599328269053,
+    "top10_overlap_count": 8,
+    "shared_top10_features": [
+      "AMPS_TARGET_20_90_DEP1_SPS_X",
+      "DCBIAS_PLATEN_DEP1_A",
+      "LIFE_TARGET_DEP1_A",
+      "LIFE_TARGET_DEP1_S",
+      "T_DEP1_PROCESS",
+      "T_RECIPE_ENG",
+      "VOLTS_TARGET_RE_A",
+      "VOLTS_TARGET_RUN_A"
+    ]
+  },
+  "targets": {
+    "mean_thickness": {
+      "config": {
+        "name": "XGB-4",
+        "algorithm": "XGBoost",
+        "include_equipment": false,
+        "parameters": {
+          "missing_strategy": "median",
+          "max_depth": 4,
+          "learning_rate": 0.025,
+          "n_estimators": 820,
+          "min_child_weight": 5,
+          "reg_alpha": 0.1,
+          "reg_lambda": 5,
+          "subsample": 0.8,
+          "colsample_bytree": 0.8,
+          "gamma": 0,
+          "random_state": 42
+        }
+      },
+      "transformed": 157,
+      "baselines": [
+        {
+          "name": "Global Mean",
+          "mae": 1.9856154054366806
+        },
+        {
+          "name": "Global Median",
+          "mae": 2.01103782933775
+        },
+        {
+          "name": "Equipment Mean",
+          "mae": 1.960416778374162
+        }
+      ],
+      "paired": {
+        "reference": "Equipment Mean",
+        "point": 39.11730291450348,
+        "lower": 35.948419356613,
+        "upper": 42.179053824968065,
+        "level": 0.95,
+        "repetitions": 2000,
+        "clusters": 590,
+        "unit": "lot",
+        "method": "percentile"
+      },
+      "quantiles": [
+        {
+          "percentile": 50,
+          "value": 0.9413747084455224
+        },
+        {
+          "percentile": 90,
+          "value": 2.557088185940645
+        },
+        {
+          "percentile": 95,
+          "value": 3.1404824634564
+        },
+        {
+          "percentile": 99,
+          "value": 4.524180454409168
+        },
+        {
+          "percentile": 100,
+          "value": 6.085339322416814
+        }
+      ],
+      "groups": [
+        {
+          "kind": "Overall Measured Quality",
+          "label": "Good",
+          "n": 996,
+          "mae": 1.202175106165991,
+          "bias": -0.03563919413342938,
+          "small": false
+        },
+        {
+          "kind": "Overall Measured Quality",
+          "label": "Bad",
+          "n": 46,
+          "mae": 1.0069021004060201,
+          "bias": -0.016556556258401616,
+          "small": false
+        },
+        {
+          "kind": "Property-Specific Measured Quality",
+          "label": "good",
+          "n": 1042,
+          "mae": 1.1935546087907907,
+          "bias": -0.03479677441917672,
+          "small": false
+        },
+        {
+          "kind": "Stable State",
+          "label": "Unstable",
+          "n": 163,
+          "mae": 1.2519193180715982,
+          "bias": 0.39043961619181106,
+          "small": false
+        },
+        {
+          "kind": "Stable State",
+          "label": "Stable",
+          "n": 879,
+          "mae": 1.182731573963974,
+          "bias": -0.11365175925375123,
+          "small": false
+        },
+        {
+          "kind": "Extreme Sensor Warning",
+          "label": "Flagged",
+          "n": 73,
+          "mae": 1.3723425923535055,
+          "bias": -0.03346654708048637,
+          "small": false
+        },
+        {
+          "kind": "Extreme Sensor Warning",
+          "label": "Not Flagged",
+          "n": 969,
+          "mae": 1.18008554501362,
+          "bias": -0.03489698762425865,
+          "small": false
+        },
+        {
+          "kind": "Elevated Missingness",
+          "label": "Not Flagged",
+          "n": 1042,
+          "mae": 1.1935546087907907,
+          "bias": -0.03479677441917672,
+          "small": false
+        },
+        {
+          "kind": "Any Input Warning",
+          "label": "Flagged",
+          "n": 73,
+          "mae": 1.3723425923535055,
+          "bias": -0.03346654708048637,
+          "small": false
+        },
+        {
+          "kind": "Any Input Warning",
+          "label": "Not Flagged",
+          "n": 969,
+          "mae": 1.18008554501362,
+          "bias": -0.03489698762425865,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-07",
+          "n": 2,
+          "mae": 1.3801233253489045,
+          "bias": -0.6728149115663768,
+          "small": true
+        },
+        {
+          "kind": "Month",
+          "label": "2024-08",
+          "n": 99,
+          "mae": 1.2655991982666335,
+          "bias": 0.22930220970667106,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-09",
+          "n": 111,
+          "mae": 1.436932376712743,
+          "bias": -0.6487345973769362,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-10",
+          "n": 119,
+          "mae": 1.2123794612272976,
+          "bias": -0.0879220664097535,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-11",
+          "n": 113,
+          "mae": 1.2911323428990118,
+          "bias": 0.011959422659937238,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-12",
+          "n": 98,
+          "mae": 1.0865093224492426,
+          "bias": -0.0347432920970369,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-01",
+          "n": 80,
+          "mae": 1.0428270162735127,
+          "bias": -0.05457256420818517,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-02",
+          "n": 106,
+          "mae": 1.165647679048954,
+          "bias": 0.2663916255127639,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-03",
+          "n": 98,
+          "mae": 1.0771417850111173,
+          "bias": 0.011181315625307485,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-04",
+          "n": 103,
+          "mae": 1.1595427129214297,
+          "bias": 0.08422571729585805,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-05",
+          "n": 113,
+          "mae": 1.1283469680448266,
+          "bias": -0.059562467137382294,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_5",
+          "n": 83,
+          "mae": 1.5891296826230643,
+          "bias": 1.0534840721883085,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_15",
+          "n": 89,
+          "mae": 1.4134716925097424,
+          "bias": -0.6791487606052142,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_12",
+          "n": 88,
+          "mae": 1.3973815639713423,
+          "bias": -0.5209201615884514,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_14",
+          "n": 86,
+          "mae": 1.319029453705867,
+          "bias": -0.7331919506712291,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_2",
+          "n": 78,
+          "mae": 1.2846341351328543,
+          "bias": 0.9944745038574431,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_4",
+          "n": 90,
+          "mae": 1.2845860043816737,
+          "bias": -0.9009842597888773,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_13",
+          "n": 82,
+          "mae": 1.2767539542738495,
+          "bias": 0.08900009645033921,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_6",
+          "n": 75,
+          "mae": 1.1729101147174281,
+          "bias": 0.4135527115358104,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_8",
+          "n": 70,
+          "mae": 1.1304119438277362,
+          "bias": -0.024758615593048764,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_1",
+          "n": 66,
+          "mae": 0.9465011188661154,
+          "bias": 0.6200758342033158,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_10",
+          "n": 80,
+          "mae": 0.9410824379082214,
+          "bias": -0.18746012890268987,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_16",
+          "n": 85,
+          "mae": 0.9312548111455906,
+          "bias": -0.2615696699624269,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_9",
+          "n": 70,
+          "mae": 0.6437656819803663,
+          "bias": 0.12693922620117998,
+          "small": false
+        }
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "train": 1334,
+          "validation": 399,
+          "purged": 2,
+          "start": "2022-09-08 17:40:07",
+          "end": "2023-01-05 07:34:27",
+          "rounds": 602,
+          "mae": 1.3130564795284194
+        },
+        {
+          "fold": 2,
+          "train": 1734,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-01-05 07:35:58",
+          "end": "2023-04-27 23:00:49",
+          "rounds": 621,
+          "mae": 1.3530970947341812
+        },
+        {
+          "fold": 3,
+          "train": 2133,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-04-27 23:02:42",
+          "end": "2023-07-16 15:48:28",
+          "rounds": 820,
+          "mae": 1.1941511194000183
+        },
+        {
+          "fold": 4,
+          "train": 2531,
+          "validation": 399,
+          "purged": 2,
+          "start": "2023-07-16 15:50:54",
+          "end": "2023-10-03 16:46:30",
+          "rounds": 953,
+          "mae": 1.1277070758167491
+        },
+        {
+          "fold": 5,
+          "train": 2931,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-10-03 16:47:48",
+          "end": "2023-12-26 05:13:18",
+          "rounds": 1263,
+          "mae": 1.0584378391584763
+        }
+      ],
+      "meanCvMae": 1.2092899217275688,
+      "boostingCandidates": [
+        {
+          "name": "XGB-4",
+          "mae": 1.2092899217275688,
+          "equipment": false,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "XGB-10",
+          "mae": 1.2130184642338866,
+          "equipment": true,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "XGB-6",
+          "mae": 1.2133003514331335,
+          "equipment": false,
+          "missing": "native",
+          "depth": 4
+        },
+        {
+          "name": "XGB-3",
+          "mae": 1.2143475859568782,
+          "equipment": true,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "XGB-9",
+          "mae": 1.2143564240235187,
+          "equipment": true,
+          "missing": "median",
+          "depth": 5
+        },
+        {
+          "name": "XGB-5",
+          "mae": 1.2209468179497847,
+          "equipment": true,
+          "missing": "native",
+          "depth": 4
+        },
+        {
+          "name": "XGB-8",
+          "mae": 1.2221293143124032,
+          "equipment": true,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "XGB-1",
+          "mae": 1.2451211463077212,
+          "equipment": true,
+          "missing": "median",
+          "depth": 3
+        },
+        {
+          "name": "XGB-7",
+          "mae": 1.2465962313135242,
+          "equipment": true,
+          "missing": "median",
+          "depth": 3
+        },
+        {
+          "name": "XGB-2",
+          "mae": 1.2737919062810787,
+          "equipment": false,
+          "missing": "median",
+          "depth": 3
+        }
+      ],
+      "validation": [
+        {
+          "name": "Equipment Mean",
+          "mae": 1.9954786118972963,
+          "r2": -0.0015961721082189406
+        },
+        {
+          "name": "Global Mean",
+          "mae": 2.0584927549743,
+          "r2": -0.079733026404466
+        },
+        {
+          "name": "Global Median",
+          "mae": 2.075573009632131,
+          "r2": -0.09938148005794667
+        },
+        {
+          "name": "Ridge (APC + Equipment, alpha=10)",
+          "mae": 1.9399496291030816,
+          "r2": -31.488888525802025
+        },
+        {
+          "name": "Ridge Clip ±5",
+          "mae": 1.2677876572335938,
+          "r2": 0.530734871699093
+        },
+        {
+          "name": "RF-1 Reference (APC + Equipment)",
+          "mae": 1.158246551146896,
+          "r2": 0.6078410653781139
+        },
+        {
+          "name": "XGB-4 Slow Boosting (APC + Equipment, median)",
+          "mae": 1.0790623717414562,
+          "r2": 0.6445380379680767
+        },
+        {
+          "name": "XGB-4 (refined, APC only)",
+          "mae": 1.0725497318716912,
+          "r2": 0.6507334197249336
+        }
+      ]
+    },
+    "mean_resistance": {
+      "config": {
+        "name": "RES-XGB-2",
+        "algorithm": "XGBoost",
+        "include_equipment": true,
+        "parameters": {
+          "missing_strategy": "median",
+          "max_depth": 4,
+          "learning_rate": 0.025,
+          "n_estimators": 837,
+          "min_child_weight": 5,
+          "reg_alpha": 0.1,
+          "reg_lambda": 5,
+          "subsample": 0.8,
+          "colsample_bytree": 0.8,
+          "gamma": 0,
+          "random_state": 42
+        }
+      },
+      "transformed": 173,
+      "baselines": [
+        {
+          "name": "Global Mean",
+          "mae": 0.00004011832969148879
+        },
+        {
+          "name": "Global Median",
+          "mae": 0.000041339234607263594
+        },
+        {
+          "name": "Equipment Mean",
+          "mae": 0.000038136842002865735
+        }
+      ],
+      "paired": {
+        "reference": "Global Mean",
+        "point": 39.58395865817788,
+        "lower": 35.82396831695777,
+        "upper": 43.14984843416009,
+        "level": 0.95,
+        "repetitions": 2000,
+        "clusters": 590,
+        "unit": "lot",
+        "method": "percentile"
+      },
+      "quantiles": [
+        {
+          "percentile": 50,
+          "value": 0.000019003566039136428
+        },
+        {
+          "percentile": 90,
+          "value": 0.000053105296151249046
+        },
+        {
+          "percentile": 95,
+          "value": 0.00006340989011659817
+        },
+        {
+          "percentile": 99,
+          "value": 0.00008806923085722537
+        },
+        {
+          "percentile": 100,
+          "value": 0.00020065573928775352
+        }
+      ],
+      "groups": [
+        {
+          "kind": "Overall Measured Quality",
+          "label": "Bad",
+          "n": 46,
+          "mae": 0.00002850096890271888,
+          "bias": 0.000009268517478242645,
+          "small": false
+        },
+        {
+          "kind": "Overall Measured Quality",
+          "label": "Good",
+          "n": 996,
+          "mae": 0.000024041018234859185,
+          "bias": 0.000006493128574214275,
+          "small": false
+        },
+        {
+          "kind": "Property-Specific Measured Quality",
+          "label": "bad",
+          "n": 5,
+          "mae": 0.00007834252152137652,
+          "bias": 0.000013449695179849983,
+          "small": true
+        },
+        {
+          "kind": "Property-Specific Measured Quality",
+          "label": "good",
+          "n": 1037,
+          "mae": 0.000023977035799265124,
+          "bias": 0.000006582699506284793,
+          "small": false
+        },
+        {
+          "kind": "Stable State",
+          "label": "Unstable",
+          "n": 163,
+          "mae": 0.00002738150253145255,
+          "bias": -0.0000016039045179302594,
+          "small": false
+        },
+        {
+          "kind": "Stable State",
+          "label": "Stable",
+          "n": 879,
+          "mae": 0.000023654964526527933,
+          "bias": 0.000008139868373537216,
+          "small": false
+        },
+        {
+          "kind": "Extreme Sensor Warning",
+          "label": "Flagged",
+          "n": 73,
+          "mae": 0.00002987980797556872,
+          "bias": 0.000005155578340331787,
+          "small": false
+        },
+        {
+          "kind": "Extreme Sensor Warning",
+          "label": "Not Flagged",
+          "n": 969,
+          "mae": 0.000023812871774229413,
+          "bias": 0.00000672564566054939,
+          "small": false
+        },
+        {
+          "kind": "Elevated Missingness",
+          "label": "Not Flagged",
+          "n": 1042,
+          "mae": 0.000024237906652058367,
+          "bias": 0.000006615650541186738,
+          "small": false
+        },
+        {
+          "kind": "Any Input Warning",
+          "label": "Flagged",
+          "n": 73,
+          "mae": 0.00002987980797556872,
+          "bias": 0.000005155578340331787,
+          "small": false
+        },
+        {
+          "kind": "Any Input Warning",
+          "label": "Not Flagged",
+          "n": 969,
+          "mae": 0.000023812871774229413,
+          "bias": 0.00000672564566054939,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-07",
+          "n": 2,
+          "mae": 0.000027929121795725303,
+          "bias": 0.000019461315670896238,
+          "small": true
+        },
+        {
+          "kind": "Month",
+          "label": "2024-08",
+          "n": 99,
+          "mae": 0.000024060875885865146,
+          "bias": 0.0000020123682317317743,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-09",
+          "n": 111,
+          "mae": 0.000029789648603107873,
+          "bias": 0.000018538627583393295,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-10",
+          "n": 119,
+          "mae": 0.000026008781559745266,
+          "bias": 0.000006632836795678978,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-11",
+          "n": 113,
+          "mae": 0.00002443121487237034,
+          "bias": 0.0000023470327032993583,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2024-12",
+          "n": 98,
+          "mae": 0.000023168823429842716,
+          "bias": 0.00000597016568936344,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-01",
+          "n": 80,
+          "mae": 0.000020977786827850327,
+          "bias": 0.000007110027718781133,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-02",
+          "n": 106,
+          "mae": 0.00002539470508156849,
+          "bias": 0.0000011014818701345578,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-03",
+          "n": 98,
+          "mae": 0.00002171392730930425,
+          "bias": 0.000004889755019050369,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-04",
+          "n": 103,
+          "mae": 0.000022442583808112144,
+          "bias": 0.000006617017288639715,
+          "small": false
+        },
+        {
+          "kind": "Month",
+          "label": "2025-05",
+          "n": 113,
+          "mae": 0.000022791443402424494,
+          "bias": 0.000009837756954220024,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_15",
+          "n": 89,
+          "mae": 0.000034329093809659384,
+          "bias": 0.000024701538397196657,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_4",
+          "n": 90,
+          "mae": 0.000030227625075082254,
+          "bias": 0.00002007772596189303,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_14",
+          "n": 86,
+          "mae": 0.000029753052557053237,
+          "bias": 0.000022935987295965715,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_5",
+          "n": 83,
+          "mae": 0.00002652380516706912,
+          "bias": -0.000011856536312654944,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_12",
+          "n": 88,
+          "mae": 0.000026493636885725292,
+          "bias": 0.000014699481253968525,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_8",
+          "n": 70,
+          "mae": 0.000025808815458636933,
+          "bias": 0.00001256597885890043,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_2",
+          "n": 78,
+          "mae": 0.00002308865516361014,
+          "bias": -0.000016372417880344662,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_6",
+          "n": 75,
+          "mae": 0.000022613196996123138,
+          "bias": -0.000006223442808104297,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_13",
+          "n": 82,
+          "mae": 0.000021691637937902705,
+          "bias": 0.000009009061157843775,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_16",
+          "n": 85,
+          "mae": 0.000020834757516270367,
+          "bias": 0.000011895611244199784,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_10",
+          "n": 80,
+          "mae": 0.000020822543694356106,
+          "bias": 0.0000036927957788151436,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_1",
+          "n": 66,
+          "mae": 0.000015405878071629586,
+          "bias": -0.000007833745974115207,
+          "small": false
+        },
+        {
+          "kind": "Equipment",
+          "label": "equipment_9",
+          "n": 70,
+          "mae": 0.000012180894618116167,
+          "bias": -8.279892488331365e-7,
+          "small": false
+        }
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "train": 1334,
+          "validation": 399,
+          "purged": 2,
+          "start": "2022-09-08 17:40:07",
+          "end": "2023-01-05 07:34:27",
+          "rounds": 452,
+          "mae": 0.000027381266188341552
+        },
+        {
+          "fold": 2,
+          "train": 1734,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-01-05 07:35:58",
+          "end": "2023-04-27 23:00:49",
+          "rounds": 837,
+          "mae": 0.000026730015642589956
+        },
+        {
+          "fold": 3,
+          "train": 2133,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-04-27 23:02:42",
+          "end": "2023-07-16 15:48:28",
+          "rounds": 1311,
+          "mae": 0.00003458853722041751
+        },
+        {
+          "fold": 4,
+          "train": 2531,
+          "validation": 399,
+          "purged": 2,
+          "start": "2023-07-16 15:50:54",
+          "end": "2023-10-03 16:46:30",
+          "rounds": 1367,
+          "mae": 0.000023944191955218156
+        },
+        {
+          "fold": 5,
+          "train": 2931,
+          "validation": 399,
+          "purged": 1,
+          "start": "2023-10-03 16:47:48",
+          "end": "2023-12-26 05:13:18",
+          "rounds": 714,
+          "mae": 0.000024952503574794027
+        }
+      ],
+      "meanCvMae": 0.000027519302916272237,
+      "boostingCandidates": [
+        {
+          "name": "RES-XGB-2",
+          "mae": 0.000027519302916272237,
+          "equipment": true,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "RES-XGB-3",
+          "mae": 0.000027641421546591198,
+          "equipment": false,
+          "missing": "native",
+          "depth": 4
+        },
+        {
+          "name": "RES-XGB-4",
+          "mae": 0.00002777888379993078,
+          "equipment": true,
+          "missing": "native",
+          "depth": 4
+        },
+        {
+          "name": "RES-XGB-6",
+          "mae": 0.000028031371362500856,
+          "equipment": true,
+          "missing": "median",
+          "depth": 5
+        },
+        {
+          "name": "RES-XGB-1",
+          "mae": 0.000028077636913918303,
+          "equipment": false,
+          "missing": "median",
+          "depth": 4
+        },
+        {
+          "name": "RES-XGB-5",
+          "mae": 0.00002836981128020576,
+          "equipment": false,
+          "missing": "median",
+          "depth": 3
+        }
+      ],
+      "validation": [
+        {
+          "name": "RES-XGB-2",
+          "mae": 0.00002266352379873194,
+          "r2": 0.633802264930349
+        },
+        {
+          "name": "RES-RF-1",
+          "mae": 0.00002500841980635261,
+          "r2": 0.5673250383325752
+        },
+        {
+          "name": "RES-Ridge-2",
+          "mae": 0.00002812661733669867,
+          "r2": 0.4943022059124873
+        },
+        {
+          "name": "Global Mean",
+          "mae": 0.00004364549176678578,
+          "r2": -0.10746370616320533
+        }
+      ]
+    }
+  }
+}

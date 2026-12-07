@@ -17,7 +17,9 @@ Do not attempt every module in one agent run. Stop after each gate and report co
 
    **Phase 4.4.3 complete.** The user verified the live Wafer Explorer workflows and accepted the final refinements. [Final acceptance](testing_report.md#phase-443-final-user-acceptance) · [Automated evidence](testing_report.md#targeted-presentation-refinements)
 
-   **Next implementation phase is 4.4.4, Model Analytics frontend.**
+   **Phase 4.4.4 complete.** The user confirmed final visual and functional acceptance of Model Analytics. The workspace provides read-only final-test performance, paired bootstrap, global attribution, configuration, subgroup diagnostics, experiments and chronological methodology. [Final acceptance](testing_report.md#phase-444-final-user-acceptance) · [Evidence inventory](model_analytics.md)
+
+   **Next implementation phase — 4.5.1, Quality Monitoring.**
 5. Automation: local historical replay command, approved source path, staged measurement attachment, repeat/resume without duplicates. Gate: run twice, verify counts unchanged and predictions preceded measurement attachment in replay workflow. Clearly simulated timestamps.
 6. Grounded assistant: evidence builder, provider adapter, JSON response validation, factual cases, UI. Gate: execute evaluation with real provider if configured; otherwise report provider blocked, only mocked plumbing tests counted.
 7. Integration/release: regression suite, container dependency verification, compose startup, migrations, live browser test, build script, documentation, presentation evidence. Cloud only if verified and credentials available. Record actual outcomes and limitations.

@@ -16,6 +16,8 @@ FastAPI service on loopback. Overview reads the owned wafer total and recent
 page, loaded-model evidence and database and model readiness. Static public
 research figures come from a tested projection of committed evidence.
 
+Phase 4.4.4 adds a lazy-loaded, authenticated `/app/models` route. Section and target live in the URL. One abortable, authenticated GET to `/api/v1/models/current` supplies the process-local model identity and its saved evaluation. The route validates the response, reuses it while switching views and retries explicitly after failure. Version 1.0.0 aggregate supplements are generated at authoring time. Only matching versions are joined. Historical experiments, error diagnostics and chronology remain separately labeled and readable during an outage. No model execution or database mutation occurs on this route. [Model evidence inventory](model_analytics.md)
+
 Phase 4.4.3 adds the protected `/app/wafers` registry and `/app/wafers/{uuid}`
 investigation route. The registry uses the existing owner-scoped equipment,
 ingestion-job and processing-start filters with server pagination. Wafer detail
@@ -29,7 +31,7 @@ Phase 4.2 implements the FastAPI factory, authentication, health endpoints,
 PostgreSQL schema and trusted model lifecycle. The model has one inference
 slot per process. See [backend setup](../backend/README.md) for local operation.
 
-React/TypeScript/Vite + Tailwind/Radix -> FastAPI /api/v1 -> SQLAlchemy 2 + Alembic + PostgreSQL. Recharts remains planned for analytics. Backend modular monolith with routers, schemas, services and configuration. Backend imports the existing root `ml/` as a library. One engine per backend process, inference synchronous CPU work off async event loop, bounded concurrency. Start with one worker to avoid XGBoost oversubscription. Read-only trusted bundle mount. Use SQLAlchemy transactions and explicit ownership filters. Inference startup needs the trusted bundle.
+React/TypeScript/Vite + Tailwind/Radix -> FastAPI /api/v1 -> SQLAlchemy 2 + Alembic + PostgreSQL. Native HTML and CSS render the model analytics charts and data alternatives. Backend modular monolith with routers, schemas, services and configuration. Backend imports the existing root `ml/` as a library. One engine per backend process, inference synchronous CPU work off async event loop, bounded concurrency. Start with one worker to avoid XGBoost oversubscription. Read-only trusted bundle mount. Use SQLAlchemy transactions and explicit ownership filters. Inference startup needs the trusted bundle.
 
 Suggested layout:
 ```

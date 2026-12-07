@@ -1,5 +1,58 @@
 # Testing plan and evidence ledger
 
+## Phase 4.4.4 Model Analytics
+
+On December 7, 2026, local HEAD, the remote-tracking branch and GitHub's branch tip matched `e7ec85d59cd004256648797e72c45c8d284885fd` on `feature/application-mvp`. This commit contains the accepted Wafer Explorer. The initial index was empty and the only pre-existing untracked entry was `Microsoft/`. Previous baselines were 55 Vitest tests, 12 Edge tests and zero reported violations in 15 selected axe scans.
+
+| Check | Final result |
+| --- | --- |
+| `npm.cmd run typecheck` and `npm.cmd run lint` in `frontend/` | Both exited 0. |
+| `node scripts/model-evidence.mjs --check` | The versioned aggregate projection matched regeneration from the research sources. The projection is 26,258 bytes. |
+| `npm.cmd test` | **68 passed** across seven files in 13.91 seconds. Includes 13 focused analytics tests. |
+| `npm.cmd run build` | Production bundle built successfully. The lazy analytics JavaScript chunk was 12.49 kB gzipped. |
+| `npm.cmd run test:browser` | **14 passed** in 32.7 seconds using Edge against the production preview. |
+| `npm.cmd run test:browser -- analytics.spec.ts` | Both new scenarios also passed in 8.5 seconds using the default synthetic model fixture. |
+| Selected axe WCAG A/AA scans | **Zero reported violations in 21 scans**, including six in Model Analytics. |
+| Backend and database | Previous **194 passed** baseline. The backend suite was not rerun. Backend, schema revision `0002_batch_metadata` and dependencies have no changes. The phase performed zero application database writes. |
+| Protected files and bundle | Git comparison to HEAD showed no changes in research, backend or tracked data files. The local manifest matched the committed version and filenames. SHA-256 matched every one of its seven payloads, including both joblib files. |
+
+A read-only in-process check used the existing backend interpreter and `ModelRuntime.load()`, then called the actual `current_model` handler against the verified engine. Its serialized response identified version 1.0.0, 1,042 reserved chronological observations, 4,165 development attribution observations and 20 aggregate interval rows with 2,000 bootstrap repetitions. The response used for review is stored only in the ignored visual-review directory. Browser tests intercepted authentication and transport. The successful analytics scenarios used this recorded handler response, and the outage scenario used a synthetic 503. This exercises the genuine response contract without signing into the user's live service.
+
+The component and browser tests exercise authorization, deep links, target changes, exact and signed numbers, baseline identity, aggregate and paired intervals, attribution magnitude, absent and small subgroups, version mismatch, missing evidence, loading, retry, keyboard input and narrow layouts. Development candidate tables and final-test comparisons have distinct partition labels.
+
+Initial checks caught a missing Node URL import, an inconsistent empty-target fixture and inaccessible target-link names. An Edge test also exposed implicit select labeling. The final implementation uses explicit select labels and visible link content. Two existing lazy-route test waits timed out during a concurrent browser run. A separate complete Vitest run passed. Visual inspection led to a narrow-table scroll cue and preserved numerical cells for values such as 837 and 0.025.
+
+### Model Analytics local captures
+
+The 15 PNGs in `frontend/.visual-review/model-analytics/` use **synthetic browser sessions**. Successful model fields use the recorded genuine handler response. Historical sections use committed aggregate research. Loading and outage conditions are simulated. Captures cover 1440-, 820- and 390-pixel widths in dark and light themes.
+
+- [Overview](../frontend/.visual-review/model-analytics/synthetic-session-overview.png), [thickness performance](../frontend/.visual-review/model-analytics/synthetic-session-thickness-performance.png) and [resistance performance with supplementary baselines and bootstrap intervals](../frontend/.visual-review/model-analytics/synthetic-session-resistance-performance.png).
+- [Thickness TreeSHAP](../frontend/.visual-review/model-analytics/synthetic-session-thickness-shap.png), [resistance TreeSHAP](../frontend/.visual-review/model-analytics/synthetic-session-resistance-shap.png), [tablet light](../frontend/.visual-review/model-analytics/synthetic-session-tablet-light.png) and [mobile light](../frontend/.visual-review/model-analytics/synthetic-session-mobile-shap-light.png).
+- [Configuration](../frontend/.visual-review/model-analytics/synthetic-session-configuration-light.png), [mobile configuration](../frontend/.visual-review/model-analytics/synthetic-session-mobile-configuration.png), [experiment history](../frontend/.visual-review/model-analytics/synthetic-session-experiments.png) and [chronological methodology](../frontend/.visual-review/model-analytics/synthetic-session-chronology.png).
+- [Error diagnostics](../frontend/.visual-review/model-analytics/synthetic-session-errors.png), [mobile dark](../frontend/.visual-review/model-analytics/synthetic-session-mobile-errors-dark.png), [loading](../frontend/.visual-review/model-analytics/synthetic-session-loading.png) and [unavailable](../frontend/.visual-review/model-analytics/synthetic-session-unavailable.png).
+
+### Genuine Model Analytics verification
+
+The user completed an authenticated live walkthrough and supplied 12 genuine application screenshots. The user approved the demonstrated scientific values and overall desktop presentation. The overview showed loaded bundle **1.0.0**, candidates **XGB-4** and **RES-XGB-2**, **1,042** reserved chronological test observations and predictions in original dataset units.
+
+| Demonstrated live view | Mean thickness | Mean resistance |
+| --- | --- | --- |
+| Final-test performance | MAE, RMSE, MAPE, R² and signed aggregate bias matched the recorded values at displayed precision | MAE, RMSE, MAPE, R² and signed aggregate bias matched the recorded values at displayed precision |
+| MAE reduction against prespecified reference | 39.1173% against Equipment Mean | 39.5840% against Global Mean |
+| Paired 95% lot-bootstrap interval | 35.9484%–42.1791% | 35.8240%–43.1498% |
+| First-ranked global TreeSHAP input and normalized share | T_DEP1_PROCESS, 13.0325% | T_DEP1_PROCESS, 12.4766% |
+| Raw inputs / transformed features / boosting rounds | 110 / 157 / 820 | 111 / 173 / 837 |
+
+Both interval views displayed 2,000 paired resamples of 590 lots. Both Global TreeSHAP views used 4,165 development observations. Chronological allocation showed 3,331 training, 834 validation, one purged observation and 1,042 reserved test observations. The final development count was 4,165. The screenshots also showed the resistance absolute-error quantile visualization and the resistance development-stage experimental comparison.
+
+The screenshot verification record covers the demonstrated views. Individual disclosures, the exact-value toggle, subgroup rows, cross-target comparisons and responsive views are outside that record. [Walkthrough and expected values](../frontend/README.md#live-model-analytics-verification) · [Evidence inventory](model_analytics.md)
+
+The documentation audit rechecked the aggregate projection, the bundle manifest and all seven payload hashes against the committed sources. Whitespace checks passed for the 21 proposed staging files. The index stayed empty. The automated results above are the implementation baseline and the regression suites were not rerun for this documentation pass.
+
+### Phase 4.4.4 final user acceptance
+
+The user confirmed final visual and functional acceptance of Phase 4.4.4. This is general acceptance of the workspace. The individually demonstrated observations are recorded in the live walkthrough above. Phase 4.4.4 is complete. Phase 4.5.1, Quality Monitoring, is the next implementation phase. The documentation closure retains the recorded implementation verification results.
+
 ## Phase 4.4.3 Wafer Explorer
 
 On December 6, 2026, local HEAD, the remote-tracking branch and the remote branch on GitHub matched `eb0d8241424dea1541cdb526f72a7de2ea16108d`. The only pre-existing untracked entry was `Microsoft/`. The Phase 4.4.2 baseline included 25 passing Vitest tests, eight browser tests before the picker refinement, and a focused passing browser rerun afterward.

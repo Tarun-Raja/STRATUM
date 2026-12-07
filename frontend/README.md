@@ -1,6 +1,6 @@
 # STRATUM frontend
 
-The frontend includes the six-chapter public research site, authentication, Overview, Research, Virtual Metrology and Wafer Explorer. Phase 4.4.3 is complete following the user's live verification and final acceptance. Phase 4.4.4, Model Analytics frontend, is next.
+The frontend includes the six-chapter public research site, authentication, Overview, Research, Virtual Metrology, Wafer Explorer and Model Analytics. Phase 4.4.4 is complete following the user's final visual and functional acceptance of Model Analytics. Phase 4.5.1, Quality Monitoring, is the next implementation phase. [Final acceptance](../docs/testing_report.md#phase-444-final-user-acceptance)
 
 ## Local setup
 
@@ -21,6 +21,32 @@ npm.cmd run dev -- --port 5173 --strictPort
 ```
 
 Open `http://127.0.0.1:5173/`. Vite proxies `/api/v1/` and `/health/` to port 8000. No frontend environment file is required locally. For a custom API origin, copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the HTTPS origin, or HTTP on loopback. The value is public build configuration. For cross-origin access, the backend must allow the exact frontend origin. The current backend does not expose Retry-After to cross-origin JavaScript, so the client can only show the server wait duration when the header is available. The same-origin proxy preserves it.
+
+## Live Model Analytics verification
+
+1. Use the existing migrated database, account and trusted model bundle. Start FastAPI and Vite with the local setup commands above. In an installed frontend, start Vite directly. Check `Invoke-RestMethod http://127.0.0.1:8000/health/ready` for both database and model readiness.
+2. Visit `http://127.0.0.1:5173/app/models` and sign in with the existing account. Open DevTools Network and select the successful **GET /api/v1/models/current**. Compare its Response tab with the page. The overview should identify version **1.0.0**, both XGBoost targets, original dataset units, unverified physical units and **1,042** reserved-test observations. The workflow only reads model information after authentication.
+3. Open **Mean thickness → Inspect performance** and enable **Show exact values**. Match the five metrics, reference MAE and percentage improvement against the response and table below. Switch **Target** to **Mean resistance**. The chart rescales for that target. The supplementary resistance Equipment Mean MAE is `0.000038136842002865735` (about 36.4449% reduction against this alternative).
+
+| Loaded bundle evidence | Thickness | Resistance |
+| --- | ---: | ---: |
+| Configuration | XGB-4 | RES-XGB-2 |
+| MAE | 1.1935546087907907 | 2.4237906652058367e-5 |
+| RMSE | 1.5554220973663535 | 3.2328871924355e-5 |
+| MAPE (%) | 0.7861786268677532 | 0.8362032646051081 |
+| R² | 0.5839070531214829 | 0.5701504703401694 |
+| Bias, prediction minus observation | −0.03479677441917672 | +6.615650541186738e-6 |
+| Prespecified reference | Equipment Mean | Global Mean |
+| Reference MAE | 1.960416778374162 | 4.011832969148879e-5 |
+| Relative MAE reduction (%) | 39.11730291450348 | 39.58395865817788 |
+
+4. Under **Bootstrap uncertainty**, the **versioned research** paired 95% interval is 35.948419356613–42.179053824968065% for thickness and 35.82396831695777–43.14984843416009% for resistance. Both use 2,000 paired resamples of 590 lots. Expand the aggregate intervals and compare their point estimates, bounds and valid replicate counts directly with **final_evaluation.bootstrap** in the API response.
+5. Open **Explainability**, select each target and switch between normalized share and mean absolute contribution. The API reports **Native XGBoost TreeSHAP**, **4,165 eligible combined-development observations** and **T_DEP1_PROCESS** first in both rankings. Its mean absolute contribution is `0.7324053797185903` for thickness and `0.000014378217373183064` for resistance. Shares are `13.032520326685933%` and `12.476550673337474%`. Expand the comparison for the versioned APC-only result, eight shared top-ten features and Spearman ρ = `0.8924599328269053` across 110 inputs.
+6. In **Configuration**, verify 111 request columns, 110 thickness inputs without equipment and 111 resistance inputs including equipment against the API. The versioned research supplies transformed widths **157 / 173**, boosting rounds **820 / 837**, and saved preprocessing details. Confirm thickness retains its target scale during fitting and resistance predictions undergo inverse transformation.
+7. Open **Experiments**, **Methodology** and **Error analysis**. These are labeled historical evidence for version 1.0.0. Check initial training/validation/purge/test counts **3,331 / 834 / 1 / 1,042**, five outer folds, and final refit size **4,165**. In property-specific measured quality, thickness has zero bad observations with unavailable errors. Resistance has five, flagged as a small group.
+8. Inspect both themes and a narrow viewport. Follow a target link with the keyboard and use browser Back to revisit the previous section. Report any disagreement with the response or layout. User acceptance remains open.
+
+The field mapping and chart semantics are documented in the [evidence inventory](../docs/model_analytics.md). Run `node scripts/model-evidence.mjs --check` from `frontend/` to verify the versioned projection. Running the script without the flag regenerates the allowlisted JSON. Browser review uses synthetic sessions. To create screenshots set `STRATUM_ANALYTICS_CAPTURE=1` for Playwright. With an existing offline handler response in `.visual-review/model-analytics/current-model.json`, `STRATUM_ANALYTICS_RECORDED=1` uses that payload for the analytics test.
 
 ## Live Virtual Metrology demonstration
 
@@ -120,6 +146,6 @@ To manage the preview separately, run `npm.cmd run preview -- --port 4173 --stri
 - `src/features/auth` handles register, sign-in, profile retrieval and the in-memory session. Registration moves to sign-in using the backend’s ID-only response. Refreshing or reopening clears the session. Logout clears the browser state, while the issued token remains subject to backend expiry. A protected 401 or the reported expiry clears the active session.
 - `src/features/workspace` contains grouped navigation, account controls, a responsive inspector column and Overview resources. The Overview reads the owned wafer page and loaded model evidence. Readiness comes from the backend. Recent wafer timestamps are ingestion timestamps formatted in the browser’s locale and timezone.
 - `src/features/landing` owns the static research projection and the lazy GSAP ScrollTrigger choreography. Media queries switch to normal document flow at small sizes and when reduced motion is requested. Route unmounts revert the scoped GSAP context and cancel outstanding reads. The hero and material chapters share one scene. CSS transforms position three locally served studio-rendered WebP plates (272 kB combined). A cached decode promise gates the handoff from the immediate vector wafer. Reduced-motion, tablet and mobile layouts show static compositions in document order. Authentication reuses the same assets in a tighter crop. The artwork has no continuous rendering loop or WebGL dependency. To regenerate it with the existing research environment, run `.\.venv\Scripts\python.exe frontend/art/render_material.py` at the repository root. The generator uses NumPy and Pillow only at authoring time.
-- `src/components` contains original brand components, Radix-backed primitives, semantic controls, table and feedback states and the chart frame reserved for later analytics. Recharts is deferred until the model analytics phase. CSS handles simple interface transitions.
+- `src/components` contains original brand components, Radix-backed primitives, semantic controls, tables and feedback states. Model Analytics uses native HTML and CSS for labeled, responsive charts.
 
 Phases 4.4.1 and 4.4.2 are complete. The user verified both live Virtual Metrology workflows with the genuine development fixture. Both returned thickness `152.1706085205078` and resistance `0.002884051762521267` in dataset units with model `1.0.0`. [Live verification](../docs/testing_report.md#phase-442-user-live-verification) · [Design and provenance](../docs/design/creative_direction.md)

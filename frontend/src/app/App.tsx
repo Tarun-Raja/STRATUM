@@ -15,6 +15,7 @@ const Overview = lazy(() => import('../features/workspace/Overview'))
 const Registry = lazy(() => import('../features/explorer/Registry'))
 const Investigation = lazy(() => import('../features/explorer/Investigation'))
 const Metrology = lazy(() => import('../features/metrology/Metrology'))
+const Analytics = lazy(() => import('../features/analytics/Analytics'))
 const PendingModule = lazy(() => import('../features/workspace/ModulePages').then((module) => ({ default: module.PendingModule })))
 const ResearchPage = lazy(() => import('../features/workspace/ModulePages').then((module) => ({ default: module.ResearchPage })))
 
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/app" element={<Workspace />}>
               <Route index element={<Overview />} />
               <Route path="metrology" element={<Metrology />} />
+              <Route path="models" element={<Analytics />} />
               {moduleRoutes.map(({ name, path, summary, phase }) => <Route key={path} path={path} element={<PendingModule title={name} description={summary} phase={phase} />} />)}
               <Route path="wafers" element={<Registry />} />
               <Route path="wafers/:waferId" element={<Investigation />} />

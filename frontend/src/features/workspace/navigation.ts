@@ -12,7 +12,7 @@ export const navigation = [
     { name: 'Replay Jobs', path: 'replay', Icon: ListRestart, summary: 'Review jobs that simulate the chronological arrival of historical records.', phase: '4.5' },
   ] },
   { group: 'Intelligence', routes: [
-    { name: 'Model Analytics', path: 'models', Icon: ChartNoAxesCombined, summary: 'Inspect final evaluation and global feature attribution.', phase: '4.4.4' },
+    { name: 'Model Analytics', path: 'models', Icon: ChartNoAxesCombined, summary: 'Inspect final evaluation and global feature attribution.', phase: '' },
     { name: 'Engineering Assistant', path: 'assistant', Icon: Bot, summary: 'Explore authorized evidence through a read-only assistant.', phase: '4.6' },
   ] },
   { group: 'System', routes: [
