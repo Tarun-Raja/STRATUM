@@ -671,6 +671,12 @@ the walkthrough and after creation, keyed replay and the invalid request.
 | `predictions` | 21 | 21 |
 | `measurements` | 0 | 1 |
 
+## Observed quality evidence (Phase 4.5.1A)
+
+`POST /api/v1/wafers/{id}/quality-observation` accepts an authenticated owner's recorded observations. The JSON body requires `provenance` and at least one non-null value from `quality_thickness`, `quality_resistance`, `quality_resistivity`, `quality_overall` (each `good` or `bad`) and `stable_state` (`stable` or `unstable`). Omitted fields are returned as null. This write is immutable even for partial evidence.
+
+Supply `Idempotency-Key` to replay the original receipt. Creation returns 201, an identical keyed retry returns 200, and conflicting retries or second attachments return 409. Authentication, ownership, duplicate-key checks and validation use the existing error envelope. `GET /api/v1/wafers/{id}` adds nullable `quality_observation` containing the stored POST response. Historical uploads still ignore labels and targets. [Detailed provenance, receipt and errors](quality_evidence.md#attachment-and-retrieval) · [Genuine request and retrieval procedure](deployment_guide.md#phase-451a-user-verification) ? [Live acceptance](testing_report.md#phase-451a-live-acceptance)
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |

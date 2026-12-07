@@ -31,7 +31,7 @@ class IngestionJob(Base):
     __table_args__ = (
         UniqueConstraint("owner_id", "id", name="uq_jobs_owner_id"),
         UniqueConstraint("owner_id", "idempotency_key", name="uq_jobs_owner_key"),
-        CheckConstraint("source_type IN ('upload', 'replay', 'manual', 'measurement')",
+        CheckConstraint("source_type IN ('upload', 'replay', 'manual', 'measurement', 'quality')",
                         name="ck_jobs_source_type"),
         CheckConstraint("status IN ('pending', 'running', 'succeeded', 'failed')",
                         name="ck_jobs_status"),
@@ -140,3 +140,33 @@ class Measurement(Base):
     resistivity_points: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     provenance: Mapped[dict] = mapped_column(JSONB)
+
+
+class QualityObservation(Base):
+    __tablename__ = "quality_observations"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id", "wafer_id"], ["wafers.owner_id", "wafers.id"],
+                             name="fk_quality_wafer_owner"),
+        ForeignKeyConstraint(["owner_id", "job_id"], ["ingestion_jobs.owner_id", "ingestion_jobs.id"],
+                             name="fk_quality_job_owner"),
+        UniqueConstraint("wafer_id", name="uq_quality_wafer"),
+        UniqueConstraint("job_id", name="uq_quality_job"),
+        *(CheckConstraint(f"{name} IN ('good', 'bad')", name=f"ck_{name}") for name in
+          ("quality_thickness", "quality_resistance", "quality_resistivity", "quality_overall")),
+        CheckConstraint("stable_state IN ('stable', 'unstable')", name="ck_quality_stable_state"),
+        CheckConstraint("num_nonnulls(quality_thickness, quality_resistance, quality_resistivity, "
+                        "quality_overall, stable_state) > 0", name="ck_quality_observed"),
+        Index("ix_quality_owner_received", "owner_id", "received_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID]
+    wafer_id: Mapped[UUID]
+    job_id: Mapped[UUID]
+    quality_thickness: Mapped[str | None] = mapped_column(Text)
+    quality_resistance: Mapped[str | None] = mapped_column(Text)
+    quality_resistivity: Mapped[str | None] = mapped_column(Text)
+    quality_overall: Mapped[str | None] = mapped_column(Text)
+    stable_state: Mapped[str | None] = mapped_column(Text)
+    provenance: Mapped[dict] = mapped_column(JSONB)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -25,6 +25,10 @@ def request_key(value: str | None) -> str:
     return value or str(uuid4())
 
 
+def upload_digest(csv_format: str, namespace: str, source_sha256: str) -> str:
+    return payload_digest({"format": csv_format, "namespace": namespace, "source_sha256": source_sha256})
+
+
 def flush_wafers(session: Session) -> None:
     try:
         session.flush()

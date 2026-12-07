@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import DatabaseSettings
 
-SCHEMA_REVISION = "0002_batch_metadata"
+SCHEMA_REVISION = "0003_quality_observations"
 
 
 def make_engine(settings: DatabaseSettings):

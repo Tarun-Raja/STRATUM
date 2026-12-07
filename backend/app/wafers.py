@@ -22,7 +22,8 @@ from .ingestion import request_key
 from .measurements import (
     MeasurementComparison, MeasurementRequest, MeasurementResponse, compare_measurement, store_measurement,
 )
-from .models import Measurement, Prediction, User, Wafer
+from .models import Measurement, Prediction, QualityObservation, User, Wafer
+from .quality import QualityRequest, QualityResponse, store_quality_observation
 from .prediction_schemas import APC_FEATURES, InputWarnings, Properties, Sensor, Text
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -123,6 +124,7 @@ class WaferDetail(WaferMetadata):
     prediction_history: list[PredictionHistoryRecord]
     measurements: list[MeasurementRecord]
     measurement_comparisons: list[MeasurementComparison]
+    quality_observation: QualityResponse | None
     output_scale: Literal["dataset_units"] = "dataset_units"
 
 
@@ -215,6 +217,23 @@ def attach_measurement(
     return result
 
 
+@router.post("/{id}/quality-observation", status_code=201, responses={
+    200: {"model": QualityResponse, "description": "Keyed replay"},
+    404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+})
+def attach_quality(
+    id: UUID, body: QualityRequest, request: Request, response: Response, user: CurrentUser,
+    _: Annotated[None, Depends(require_unique_json_keys)],
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
+) -> QualityResponse:
+    key = request_key(idempotency_key)
+    with owner_transaction(request.app.state.sessions, user.id) as session:
+        wafer = owned_wafer(session, id, user.id)
+        result, created = store_quality_observation(session, wafer, body, key)
+    response.status_code = 201 if created else 200
+    return result
+
+
 @router.get("/{id}", responses={404: {"model": ErrorResponse}})
 def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
     with owner_transaction(request.app.state.sessions, user.id) as session:
@@ -229,6 +248,9 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
             .order_by(Measurement.received_at.desc(), Measurement.id.desc())
         ).all()
         latest = predictions[0] if predictions else None
+        quality = session.scalar(select(QualityObservation).where(
+            QualityObservation.wafer_id == id, QualityObservation.owner_id == user.id,
+        ))
         return WaferDetail(
             **WaferMetadata.model_validate(wafer, from_attributes=True).model_dump(),
             inputs=StoredWaferInputs(
@@ -246,6 +268,7 @@ def get_wafer(id: UUID, request: Request, user: CurrentUser) -> WaferDetail:
             ],
             measurements=[MeasurementRecord.model_validate(row, from_attributes=True) for row in measurements],
             measurement_comparisons=[compare_measurement(row, latest) for row in measurements],
+            quality_observation=QualityResponse.model_validate(quality, from_attributes=True) if quality else None,
         )
 
 

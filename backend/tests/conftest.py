@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.app.config import ROOT, TEST_ENV, Settings, database_settings, environment
 from backend.app.main import create_app
 from backend.app.db import make_engine, owner_transaction
-from backend.app.models import Base, IngestionJob, Measurement, Prediction, User, Wafer
+from backend.app.models import Base, IngestionJob, Measurement, Prediction, QualityObservation, User, Wafer
 
 
 @pytest.fixture(scope="session")
@@ -36,15 +36,19 @@ def postgres():
                 "FROM pg_roles WHERE rolname = current_user"
             )).one()
             assert identity == ("stratum_test", "stratum_test_app", "stratum_test_app", False, False)
+            assert connection.scalar(text(
+                "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()"
+            )) == "stratum_test_app"
             connection.execute(text("SELECT pg_advisory_lock(47142001)"))
             connection.commit()
             try:
                 config = Config(str(ROOT / "backend" / "alembic.ini"))
                 config.attributes["connection"] = connection
+                if inspect(connection).has_table("users"):
+                    assert connection.execute(select(User.id).limit(1)).first() is None, (
+                        "Migration cycle requires an empty stratum_test users table"
+                    )
                 command.upgrade(config, "head")
-                assert connection.execute(select(User.id).limit(1)).first() is None, (
-                    "Migration cycle requires an empty stratum_test users table"
-                )
                 connection.commit()
                 command.downgrade(config, "base")
                 tables = set(Base.metadata.tables)
@@ -72,12 +76,23 @@ def postgres():
                     "INSERT INTO predictions (id, owner_id, wafer_id, model_version, mean_thickness, mean_resistance) "
                     "VALUES (:prediction, :owner, :wafer, '1.0.0', 1, 2)"
                 ), params)
+                command.upgrade(config, "0002_batch_metadata")
+                connection.execute(text(
+                    "INSERT INTO measurements (id, owner_id, wafer_id, job_id, mean_thickness, provenance) "
+                    "VALUES (:measurement, :owner, :wafer, :job, 3, '{}')"
+                ), {**params, "measurement": uuid4()})
                 command.upgrade(config, "head")
+                assert connection.execute(text(
+                    "SELECT w.source_record_key, m.mean_thickness, m.provenance FROM wafers w "
+                    "JOIN measurements m ON w.id = m.wafer_id WHERE w.id = :wafer"
+                ), params).one() == ("manual:synthetic-migration", 3, {})
+                assert connection.scalar(text("SELECT count(*) FROM quality_observations")) == 0
                 assert connection.execute(text(
                     "SELECT w.job_id, w.owner_id, w.equipment, w.apc_inputs, w.batchstart, w.batchend, w.slot, "
                     "p.mean_thickness, p.mean_resistance FROM wafers w JOIN predictions p ON p.wafer_id = w.id "
                     "WHERE w.id = :wafer AND p.id = :prediction"
                 ), params).one() == (job, owner, "synthetic-equipment", {"sensor": 1}, None, None, None, 1, 2)
+                connection.execute(text("DELETE FROM measurements WHERE wafer_id = :wafer"), params)
                 for table, identifier in (("predictions", "prediction"), ("wafers", "wafer"),
                                           ("ingestion_jobs", "job"), ("users", "owner")):
                     connection.execute(text(f"DELETE FROM {table} WHERE id = :{identifier}"), params)
@@ -100,6 +115,13 @@ def users(postgres):
     yield ids
     for user_id in ids:
         with owner_transaction(sessions, user_id) as session:
+            if session.scalar(select(QualityObservation.id).limit(1)) is not None:
+                # The isolated schema owner creates and drops this cleanup policy in
+                # one transaction. Other sessions never see a DELETE policy.
+                session.execute(text("CREATE POLICY test_cleanup ON quality_observations FOR DELETE "
+                                     "USING (owner_id = current_setting('stratum.owner_id')::uuid)"))
+                session.execute(delete(QualityObservation).where(QualityObservation.owner_id == user_id))
+                session.execute(text("DROP POLICY test_cleanup ON quality_observations"))
             for model in (Prediction, Measurement, Wafer, IngestionJob):
                 session.execute(delete(model).where(model.owner_id == user_id))
             session.execute(delete(User).where(User.id == user_id))

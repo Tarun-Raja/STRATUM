@@ -18,7 +18,7 @@ from .auth import get_current_user
 from .csv_input import ISSUE_MESSAGES, MEASURED, METADATA, CsvFormat, parse_csv
 from .db import owner_transaction
 from .errors import ApiError, ErrorResponse
-from .ingestion import flush_wafers, get_or_create_job, payload_digest, request_key
+from .ingestion import flush_wafers, get_or_create_job, request_key, upload_digest
 from .models import IngestionJob, Prediction, User, Wafer
 from .prediction_schemas import (
     INTERPRETATION, MODEL_COLUMNS, PORTABLE_SCHEMA, BatchInferenceResult, BatchRecord, Text,
@@ -114,11 +114,10 @@ def batch_result(session, job):
 
 def ingest(state, owner_id, raw, csv_format, namespace, key):
     digest = hashlib.sha256(raw).hexdigest()
-    payload = {"format": csv_format, "namespace": namespace, "source_sha256": digest}
     with owner_transaction(state.sessions, owner_id) as session:
         job, created = get_or_create_job(
             session, owner_id=owner_id, source_type="upload", idempotency_key=key,
-            payload_sha256=payload_digest(payload), source_sha256=digest,
+            payload_sha256=upload_digest(csv_format, namespace, digest), source_sha256=digest,
         )
         if not created:
             return batch_result(session, job), False

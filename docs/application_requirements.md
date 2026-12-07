@@ -1,5 +1,7 @@
 # Application requirements (proposed MVP)
 
+**Phase 4.5.1A complete and accepted.** An owner can submit genuine recorded quality or stability for an existing wafer, independently of physical metrology, and retrieve its provenance during a model outage. Unavailable fields remain null. A partial observation closes its attachment slot. Historical CSV prediction ingestion continues to discard the observation columns. Quality aggregation and its frontend belong to Phases 4.5.1B and 4.5.1C. [Evidence contract](quality_evidence.md)
+
 P0 required: registration/login/logout; authenticated overview; APC CSV upload and dual prediction; persisted job and wafer history; wafer detail with on-demand TreeSHAP; optional measured metrology ingestion/reconciliation; equipment/quality/model analytics; historical replay automation; grounded LLM assistant and factual evaluation; tests, README and local deployment. P1: cloud deployment if environment allows, CSV report export, additional filtering. Defer real equipment integrations, streaming, model retraining, role administration, multi-site tenancy and production control.
 
 ## User experience

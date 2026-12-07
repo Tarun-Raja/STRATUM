@@ -1,5 +1,44 @@
 # Testing plan and evidence ledger
 
+## Phase 4.5.1A observed quality foundation
+
+**Complete and accepted on December 8, 2026.** On December 7, 2026, HEAD, the remote-tracking ref and the live GitHub branch tip matched `5bcd7d90a73950138e13741ca23fa1c5745ed3c4` on `feature/application-mvp`. This is the committed, accepted Model Analytics implementation. The initial index was empty, tracked files were clean and the pre-existing untracked entry was `Microsoft/`. The prior accepted figures were 194 backend tests, 68 Vitest tests, 14 Playwright tests and zero reported axe violations across 21 selected scans.
+
+| Command or check | Actual result |
+| --- | --- |
+| `.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs --tb=short` | **242 passed, 0 failed, 0 skipped, 2 warnings** in 25.89 seconds. The 48 new cases include genuine-source integration and synthetic software tests. The warnings came from the Starlette test client's httpx integration and deprecated AnyIO BlockingPortal import. |
+| Test database preflight | Local loopback port 5432, database `stratum_test`, database and table owner `stratum_test_app`. Session and current roles matched, with superuser and BYPASSRLS both false. Initial revision `0002_batch_metadata`, zero users. |
+| Migration fixture and read-only schema inspection | Guarded downgrade to base and upgrade through both previous revisions. A pre-existing wafer, prediction, measured mean, provenance, job and source identity survived the new upgrade. Zero quality rows appeared during migration. Alembic reported `0003_quality_observations (head)` and `No new upgrade operations detected.` The test schema returned to zero users. Only SELECT and INSERT quality policies persisted. |
+| `.\.venv-app\Scripts\python.exe -m pip check` | `No broken requirements found.` |
+| `npm.cmd run typecheck` and `npm.cmd test` in `frontend/` | TypeScript exited 0. Vitest passed 68 tests in seven files. The additive response field required no frontend code change. Browser, accessibility, lint and production build figures belong to the earlier accepted phase. |
+| Source and model integrity | Original CSV SHA-256 matched the committed research fingerprint. The local version 1.0.0 manifest matched the committed artifact manifest and all seven payloads matched SHA-256. Protected research, tracked data, inference code and prior migration revisions matched HEAD. |
+
+The genuine integration test uploaded an original 20-row subset to the isolated database using historical prediction ingestion. The wafer detail for V612558718 initially contained no quality observation. After attaching that wafer's original physical means, the test disabled the model, attached its extracted quality, and compared every prior detail field against the saved pre-attachment response. A second physical attachment still returned 409. Existing batch tests inspect the inference frame's exact column list. The full suite also exercised single-wafer prediction.
+
+The synthetic cases cover partial and unavailable evidence, canonical labels, contradictory component and overall records, invalid historical event times, duplicate JSON, invalid provenance, identity and namespace mismatch, unauthorized access and cross-owner reads and writes. Database tests exercised foreign keys, label and nonempty constraints, forced RLS, direct update/delete restrictions and the absence of TRUNCATE privilege. Injecting an exception after insertion rolled back both the job and observation. Concurrent requests with matching keys returned 201/200 and competing keys returned 201/409.
+
+Read-only extractor commands for V612558718 and V612515011 returned good for all four quality fields on both wafers. The former returned unstable and the latter stable. Both returned a null observation event time. These extractions were read-only. Codex performed zero application database writes during implementation and closure. The documentation closure retains the implementation test results and earlier browser baseline. The user performed the live migration and the single historical attachment documented below. [Exact live verification commands](deployment_guide.md#phase-451a-user-verification)
+
+### Phase 4.5.1A live acceptance
+
+On December 8, 2026, the user confirmed the live migration and evidence workflow. With the backend stopped, the user created a 42,809-byte PostgreSQL custom-format backup of `stratum` outside the repository using role `postgres` at `127.0.0.1:5432`. The archive contained all six expected table-data entries, including `alembic_version`. Its SHA-256 was `5214CCAF2E3623692B91A24C9827BDCF5139F66448EE030DC774CC0A1EF8A4E2`. A complete read through `pg_restore --file=NUL` passed. A full restore into a recovery database remains untested.
+
+The application connection assertion passed for `stratum_app`. Alembic upgraded `0002_batch_metadata` to `0003_quality_observations (head)`. FastAPI started, Swagger and OpenAPI were accessible, and `GET /health/ready` returned HTTP 200 with `{"status":"ready","database":true,"model":true}`.
+
+| Live evidence | Verified result |
+| --- | --- |
+| Historical wafer | `V612558718`, internal UUID `a2d3b4a7-627e-4ebc-b602-df39959f52be`, canonical key `source:["infineon-alcu","V612558718"]` |
+| Before attachment | One prediction, one physical measurement and `quality_observation: null` |
+| Original dataset extraction | The user ran `scripts.extract_quality`. Thickness, resistance, resistivity and overall labels were all `good`. Stability was `unstable`. |
+| Provenance | `source_type: infineon_alcu`, `source_reference: apc_spc_AlCu_inputs_outputs.csv`, `source_wafer_id: V612558718` and `measured_at: null` |
+| First POST to `/api/v1/wafers/{id}/quality-observation` | HTTP 201, observation `0b3a2826-ef88-4724-8efe-545eb575cbe7`, job `cd7bcb01-15a4-425a-830c-1c0e762a0a09` and receipt time `2026-12-08T00:26:04.202475+05:30` |
+| Receipt and wafer detail | All extracted fields and provenance matched the receipt. The stored observation matched the receipt. Every other detail field matched the original response, including inputs, manufacturing metadata, prediction history, physical measurement and measurement comparisons. |
+| Idempotent retry | Key `phase-451a-V612558718-v1` returned HTTP 200 with response content exactly matching the original receipt. |
+
+The initial job lookup returned `Invalid or expired token`. The user reauthenticated and retrieved the existing job without repeating the attachment. The job retained UUID `cd7bcb01-15a4-425a-830c-1c0e762a0a09`, source type `quality`, status `succeeded`, record count 1, succeeded count 1, failed count 0 and null error summary. The new authenticated session returned the same wafer observation and job UUIDs, all labels and stability, original provenance and receipt timestamp, one prediction and one physical measurement. Cross-session persistence passed.
+
+The live acceptance created one quality observation, for `V612558718`. `V612515011` was used for read-only extraction during implementation. [User verification commands](deployment_guide.md#phase-451a-user-verification)
+
 ## Phase 4.4.4 Model Analytics
 
 On December 7, 2026, local HEAD, the remote-tracking branch and GitHub's branch tip matched `e7ec85d59cd004256648797e72c45c8d284885fd` on `feature/application-mvp`. This commit contains the accepted Wafer Explorer. The initial index was empty and the only pre-existing untracked entry was `Microsoft/`. Previous baselines were 55 Vitest tests, 12 Edge tests and zero reported violations in 15 selected axe scans.
@@ -51,7 +90,7 @@ The documentation audit rechecked the aggregate projection, the bundle manifest 
 
 ### Phase 4.4.4 final user acceptance
 
-The user confirmed final visual and functional acceptance of Phase 4.4.4. This is general acceptance of the workspace. The individually demonstrated observations are recorded in the live walkthrough above. Phase 4.4.4 is complete. Phase 4.5.1, Quality Monitoring, is the next implementation phase. The documentation closure retains the recorded implementation verification results.
+The user confirmed final visual and functional acceptance of Phase 4.4.4. This is general acceptance of the workspace. The individually demonstrated observations are recorded in the live walkthrough above. Phase 4.4.4 is complete. The next phase began with the observed quality foundation. The documentation closure retains the recorded implementation verification results. [Phase 4.5.1A live acceptance](#phase-451a-live-acceptance)
 
 ## Phase 4.4.3 Wafer Explorer
 

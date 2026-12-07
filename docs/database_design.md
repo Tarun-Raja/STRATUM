@@ -1,4 +1,8 @@
-# Proposed PostgreSQL design
+# PostgreSQL design
+
+Phase 4.5.1A adds `0003_quality_observations`. The new table has one independently received observation per wafer, four constrained nullable quality labels, a separate constrained nullable stability field, provenance and a unique attachment job. Owner-consistent foreign keys, forced RLS and select/insert policies protect the evidence. This revision also adds the `quality` job type. Existing physical measurement fields and source keys keep their prior meanings. [Schema assessment, indexes and migration rationale](quality_evidence.md#schema-decision)
+
+Upgrade creates an empty table and replaces the job source-type check inside the migration transaction. This takes a schema lock on `ingestion_jobs` and validates its existing rows. Downgrade requires the dedicated test database and role. It restores the old job check before dropping the observation table, so retained quality jobs prevent the downgrade. For application recovery use the verified pre-upgrade backup. [Backup and upgrade commands](deployment_guide.md#phase-451a-user-verification) ? [Live acceptance](testing_report.md#phase-451a-live-acceptance)
 
 Phase 4.2 implements the first five tables. Wafers and measurements require
 owner-consistent job references. Predictions and measurements require

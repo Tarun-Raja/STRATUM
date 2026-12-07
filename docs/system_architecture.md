@@ -1,5 +1,7 @@
 # System architecture
 
+The Phase 4.5.1A wafer router validates a separate observed-evidence request and delegates to `store_quality_observation` in the existing authenticated owner transaction. It binds the wafer, normalized request and operation to a job and inserts the observation atomically. The wafer detail handler reads the stored receipt independently of the model runtime. The local quality extractor reads the fingerprinted research CSV and emits a request for human inspection. Prediction ingestion still supplies only the frozen feature columns to inference. [Quality evidence design](quality_evidence.md) ? [Live acceptance](testing_report.md#phase-451a-live-acceptance)
+
 Phase 4.4.1 implements the React, TypeScript, Vite and Tailwind frontend in
 `frontend/`. React Router separates the public site and authentication pages
 from the protected workspace. The workspace includes an Overview, research
