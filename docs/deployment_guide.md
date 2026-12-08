@@ -1,5 +1,57 @@
 # Deployment guide
 
+## Phase 4.5.1C browser verification
+
+The owner completed genuine browser verification on December 8, 2026, including the then-open attachment slot for `V612515011`. Both historical receipts now exist in the accepted workspace. Use the read-only walkthrough to repeat the inspection and compare it with the recorded before-and-after evidence. [Browser acceptance](testing_report.md#phase-451c-live-browser-acceptance)
+
+Use the application database already at revision `0003_quality_observations`, the trusted 1.0.0 bundle and the owning account. Use the existing local configuration, Node 24 and npm 11.
+
+From the repository root in the first PowerShell terminal:
+
+```powershell
+.\.venv-app\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+From the repository root in a second terminal, check readiness and start Vite. For an existing frontend install, start directly with the last command after changing directory.
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8000/health/ready'
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev -- --port 5173 --strictPort
+```
+
+1. Open `http://127.0.0.1:5173/app/quality` and sign in as the owner. Check that sign-in returns to Quality Monitoring. Open the browser Network panel and compare displayed figures with the current authenticated `analytics/quality` JSON response. Use `analytics/overview` for channel composition. Keep the workspace idle during comparisons across requests. The readiness badge reports the existing backend checks separately from persisted analytics.
+2. Capture the dark desktop view with the filters and Overview and coverage. The prior unfiltered snapshot had 24 wafers, 24 selected predictions at 1.0.0, two physical records and two pairs per target, one quality receipt, one known stability record, 24 flagged wafers, and 21 upload and three manual wafers. Look for explicit counts and denominators. Use the browser zoom or separate screenshots for below-the-fold sections.
+3. Capture Recorded manufacturing quality and the stability cross-tab. The prior snapshot had 1 good, 0 bad and 23 unavailable for each of the four labels. Stability had 0 stable, 1 unstable and 23 unavailable. Confirm the good and unstable cell contains one wafer. Capture Input diagnostics. The last snapshot had 24 elevated-missingness warnings and 11 extreme-sensor warnings. Check their denominators against the response and the overlap disclosure.
+4. In Operational prediction performance, switch from thickness to resistance and enable **Show exact values**. Compare both targets with the live JSON and capture both views. The previous unfiltered reference is below. Check that MAPE is already percent and that signed bias and the investigation signed error use predicted minus measured. The wafer Measurements section uses measured minus predicted.
+
+   | Target | Paired count | MAE | RMSE | MAPE percent | Signed bias |
+   | --- | ---: | ---: | ---: | ---: | ---: |
+   | Thickness | 2 | 0.4126537666464998 | 0.46464649588871815 | 0.2739028517122539 | 0.21357255210845952 |
+   | Resistance | 2 | 8.404517802198088e-6 | 1.0546809505953848e-5 | 0.28793553314905057 | -6.371755744487848e-6 |
+
+5. In Manufacturing-time trends, check that the earlier snapshot’s monthly rows show four dated wafers in July 2021 and 16 in August 2021, with four unavailable timestamps. Open **View manufacturing trend data**. Compare the paired chart values with the matched means and their paired counts, then compare the independently summarized predicted and measured populations in the table. Capture the trend chart and expanded table. Try day and week grouping and apply a trend limit of 1 to check older bucket and wafer omissions where available.
+6. Apply `equipment_1`. The owner confirmed six wafers. Compare physical and quality coverage with the current response, and capture the filtered view and its URL. Reset, apply model version `1.0.0` and compare with the accepted 24 wafers. Reset again and apply `2021-08-08T09:53:01` as the inclusive start and `2021-08-09T09:53:01` as the exclusive end. The previous interval had two wafers and one pair per target. Apply an equipment identifier absent from the live workspace to check the empty cohort and unavailable metrics. Use browser Back, reload, **Reset filters**, and **Refresh evidence** to verify the applied cohort and the URL.
+7. In Highest absolute errors, try an investigation limit of 1 and capture the reference, signed and absolute errors, version, warning and quality columns, and eligible and omitted counts. Open a reference and confirm the UUID in the resulting Wafer Explorer URL matches the reference. Open the **Quality Evidence** tab. For the known receipt, go directly to `http://127.0.0.1:5173/app/wafers/a2d3b4a7-627e-4ebc-b602-df39959f52be?section=quality` after sign-in. Confirm `V612558718`, four good labels, unstable stability, source provenance and the separate receipt timestamp. Expand **Quality receipt identifiers** and verify observation `0b3a2826-ef88-4724-8efe-545eb575cbe7`. Capture the receipt with the identifiers expanded.
+8. Switch to light theme and repeat coverage, trends and the receipt at tablet and phone widths such as 820 and 390 pixels. Capture the light mobile filters and dark mobile trends or receipt. Use Tab and Enter to reach section links, the trend data disclosure and scrollable tables. Confirm the page itself fits the viewport.
+
+The one-receipt figures above are pre-attachment references. The owner later verified two receipts and two known stability records, each covering 2/24 wafers. Reconcile repeat screenshots with the current API responses. [Before-and-after results](testing_report.md#phase-451c-live-browser-acceptance)
+
+### Optional owner-executed attachment
+
+The owner already performed this procedure for `V612515011`. Use the recorded receipt for future verification of that wafer. The procedure applies to a genuinely eligible historical wafer with an open slot if the owner explicitly chooses to create another immutable receipt after the read-only checks.
+
+1. In the owning account, open the selected wafer in Wafer Explorer. Check the original AlCu historical identity in its overview and confirm that Quality Evidence shows an open slot. Stop the procedure if the receipt already exists or the identity differs.
+2. In a terminal at the repository root, independently extract the evidence from the original fingerprint-checked local dataset. Replace the example identifier with the selected source wafer ID.
+
+   ```powershell
+   .\.venv-app\Scripts\python.exe -B -m scripts.extract_quality --wafer-id V612515011
+   ```
+
+3. Verify the output source ID and original source reference. Review all four labels and stability. In Quality Evidence explicitly select **Infineon AlCu historical observation** and enter each field exactly as extracted, preserving unavailable fields. The original dataset supplies no observation timestamp. Review the destination, fields and provenance under **Review quality attachment**. A partial attachment permanently closes the slot. Confirm only after the proposed evidence matches the verified original row.
+4. Confirm once. If a reply is uncertain, use **Retry previous submission** for the same key and payload, or check the stored wafer record. On success, verify the refreshed receipt, its IDs and the independently preserved physical measurement section. Revisit Quality Monitoring or select **Refresh evidence** and reconcile the new coverage and counts with the live response. Record this optional write separately from the read-only checks.
+
 ## Phase 4.5.1B user verification
 
 The owner completed this procedure using PowerShell 7.7.0 on December 8, 2026. Phase 4.5.1B is complete and accepted. The commands remain available for repeating the read-only checks against the workspace as it changes. [Live acceptance and observed results](testing_report.md#phase-451b-live-acceptance)

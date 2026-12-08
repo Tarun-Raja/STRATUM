@@ -23,9 +23,19 @@ Do not attempt every module in one agent run. Stop after each gate and report co
 
    **Phase 4.5.1B, Operational Monitoring and Aggregation APIs, is complete and accepted as of December 8, 2026.** The aggregate endpoints are authenticated and owner scoped. [Contract](operational_analytics.md) · [Live acceptance and automated evidence](testing_report.md#phase-451b-operational-analytics) · [Read-only walkthrough](deployment_guide.md#phase-451b-user-verification)
 
-   **Phase 4.5.1C is next.** It covers the Quality Monitoring frontend and integration. Phase 4.5.1 remains open.
+   **Phase 4.5.1C, Quality Monitoring frontend and observed quality workflow, is complete and accepted.** On December 8, 2026 the owner verified the dashboard, the existing receipt, a new genuine attachment and its updated aggregates. **The full Phase 4.5.1, Quality Monitoring, is complete and accepted.** [Browser acceptance](testing_report.md#phase-451c-live-browser-acceptance)
+
+   **Phase 4.5.2, Equipment Analytics, is next.** The planned workspace covers owner-scoped equipment summaries and target-specific paired evidence with explicit denominators.
 5. Automation: local historical replay command, approved source path, staged measurement attachment, repeat/resume without duplicates. Gate: run twice, verify counts unchanged and predictions preceded measurement attachment in replay workflow. Clearly simulated timestamps.
 6. Grounded assistant: evidence builder, provider adapter, JSON response validation, factual cases, UI. Gate: execute evaluation with real provider if configured; otherwise report provider blocked, only mocked plumbing tests counted.
 7. Integration/release: regression suite, container dependency verification, compose startup, migrations, live browser test, build script, documentation, presentation evidence. Cloud only if verified and credentials available. Record actual outcomes and limitations.
+
+   **Phase 4.7 visual refinement candidates.** These are nonblocking follow-up ideas for the accepted Quality Monitoring workspace.
+
+   - Balance the overview coverage grid.
+   - Shorten default percentage formatting.
+   - Improve exact-number presentation.
+   - Improve the readability of values in matched-pair charts.
+   - Use sticky identifying columns in wide analytical tables where appropriate.
 
 Deadline priority: complete a working local vertical slice before expanding polish. Do not trade correctness for feature count. No additional research notebooks required. Commit at user-approved gates only.

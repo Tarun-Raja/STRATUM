@@ -12,6 +12,7 @@ const latest = row.latest_prediction!
 const warnings: Warnings = { codes: ['ELEVATED_MISSINGNESS'], has_warning: true, missing_apc_inputs: 1,
   extreme_apc_inputs: 0, constant_feature_deviations: 0, previously_unobserved_features: 0, calibrated_uncertainty: false }
 export const detail: WaferDetail = {
+  quality_observation: null,
   ...row, machine: 'TEST-PVD-02', lot: 'TEST-LOT-14', bat_id: 'TEST-BATCH-07', slot: '06',
   batchstart: '2024-06-01T12:50:00', batchend: null, runend: '2024-06-01T13:20:00',
   inputs: { ...Object.fromEntries(schema.apc_features.map((n, i) => [n, i === 1 ? null : (i + 1) * 0.125])), equipment: row.equipment },

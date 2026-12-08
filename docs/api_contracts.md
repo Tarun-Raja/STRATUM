@@ -686,6 +686,12 @@ Supply `Idempotency-Key` to replay the original receipt. Creation returns 201, a
 
 Both routes accept `equipment`, `runstart_from`, `runstart_before`, `model_version` and `ingestion_source`. Quality also accepts `trend_interval`, `trend_limit` and `investigation_limit`. The routes require bearer authentication, return 200 for empty cohorts and support 401, 422, 503 and the shared redacted 500 envelope. All data belongs to the authenticated owner, and responses are marked `Cache-Control: no-store`. The PostgreSQL snapshot is read-only and works during a model outage. [Exact filters, response fields, denominators and semantics](operational_analytics.md) · [Read-only user verification](deployment_guide.md#phase-451b-user-verification)
 
+## Phase 4.5.1C frontend integration
+
+The browser reads the detailed analytics response for monitoring and uses the overview response for ingestion-channel composition. Each request has its own snapshot and effective filters. The browser retains manufacturing filter bounds as source-clock strings. It multiplies `Proportion.proportion` by 100 for display and uses `mape_percent` as already expressed in percent. Matched comparisons use `paired_predicted_mean`, `paired_measured_mean` and the shared paired count.
+
+Wafer Explorer displays `quality_observation` and submits a reviewed body with an idempotency key. An uncertain retry sends the same body and key. The browser reads wafer detail again after a successful receipt and offers a detail recheck for both conflict codes. [Browser verification](deployment_guide.md#phase-451c-browser-verification)
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |

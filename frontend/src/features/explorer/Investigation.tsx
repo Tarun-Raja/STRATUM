@@ -14,9 +14,10 @@ import { Diagnostics, Facts, Identifier, Timestamp } from './Evidence'
 import { ExplanationPanel } from './Explanation'
 import { headline } from './format'
 import { Measurements } from './Measurements'
+import { QualityEvidence } from './QualityEvidence'
 import './explorer.css'
 
-const sections = { overview: 'Overview', inputs: 'Process inputs', history: 'Prediction history', explanation: 'Explainability', measurements: 'Measurements' }
+const sections = { overview: 'Overview', inputs: 'Process inputs', history: 'Prediction history', explanation: 'Explainability', measurements: 'Measurements', quality: 'Quality Evidence' }
 
 function Job({ id }: { id: string }) {
   const { authorized } = useAuth()
@@ -90,7 +91,8 @@ function Detail({ id }: { id: string }) {
   const load = useCallback((signal: AbortSignal) => authorized(async token => {
     const w = await apiRequest<WaferDetail>('/api/v1/wafers/' + encodeURIComponent(id), { token, signal })
     if (w.id !== id || w.output_scale !== 'dataset_units' || !w.inputs || !Array.isArray(w.prediction_history) ||
-        !Array.isArray(w.measurements) || !Array.isArray(w.measurement_comparisons)) {
+        !Array.isArray(w.measurements) || !Array.isArray(w.measurement_comparisons) ||
+        (w.quality_observation !== null && (w.quality_observation?.wafer_id !== id || !w.quality_observation.provenance))) {
       throw new ApiError(200, 'invalid_response', 'The backend returned an inconsistent wafer record.')
     }
     return w
@@ -106,6 +108,7 @@ function Detail({ id }: { id: string }) {
       {section === 'overview' && <Overview wafer={w} />}{section === 'inputs' && <Inputs wafer={w} />}{section === 'history' && <History wafer={w} />}
       {section === 'explanation' && (w.prediction_history.length ? <ExplanationPanel wafer={w} refreshDetail={refresh} /> : <Empty>No persisted prediction to explain.</Empty>)}
       <div hidden={section !== 'measurements'}><Measurements wafer={w} refresh={refresh} /></div>
+      {section === 'quality' && <QualityEvidence wafer={w} refresh={refresh} />}
       {!Object.hasOwn(sections, section) && <Empty>Unknown section. Choose an investigation section above.</Empty>}
     </>}
   </div>

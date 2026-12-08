@@ -1,5 +1,59 @@
 # Testing plan and evidence ledger
 
+## Phase 4.5.1C Quality Monitoring frontend
+
+**Complete and accepted on December 8, 2026.** This closes Phase 4.5.1, Quality Monitoring, including the previously accepted 4.5.1A and 4.5.1B. Development started on `feature/application-mvp` at `1829777ec8d3b2cf252d2fead572fdf9b2b5537d`, the accepted Phase 4.5.1B commit. The remote-tracking ref and live GitHub branch matched HEAD. The tracked tree and index were initially clean. `Microsoft/` was already untracked.
+
+| Command or check | Actual result |
+| --- | --- |
+| `npm.cmd run typecheck` | Passed. |
+| `npm.cmd run lint` | Passed with zero lint findings. |
+| `npm.cmd test` | **90 passed**, including 22 new synthetic tests, across eight files. |
+| `npm.cmd run build` | Vite production build passed. The lazy-loaded Quality JavaScript chunk was 24.39 kB, 7.61 kB gzip. |
+| `npm.cmd run test:browser` | **18 passed** in 35.4 seconds with Microsoft Edge and the local production preview. Includes four new cases and all 14 previous cases. |
+| Selected WCAG 2/2.1 A and AA axe scans | **26 checks, zero reported violations**, including five added checks across the desktop dashboard, mobile dashboard in both themes, mobile review and mobile receipt. |
+| PowerShell walkthrough syntax | All three Phase 4.5.1C command blocks parsed without execution. |
+| Backend baseline from Phase 4.5.1B | **275 passed, zero failures, zero skips, two dependency deprecation warnings** in 27.10 seconds. This is the retained baseline for the existing `0003_quality_observations` migration and backend. |
+| Trusted artifacts and protected files | All seven 1.0.0 SHA-256 hashes matched the local manifest and committed serialization evidence. The protected Git path comparison was clean. |
+
+The browser suite ran from `frontend/` with `STRATUM_BROWSER_CHANNEL=msedge` and `STRATUM_USE_EXISTING_PREVIEW=1`, using the local preview at `127.0.0.1:4173`. New tests intercept API traffic with synthetic fixtures, including the attachment POST and subsequent GET. They exercise authorization, retry and refresh, superseded reads, exact cohort filters and source-clock bounds, empty and partial evidence, percentage formatting, mixed versions, trend and warning semantics, bounded investigation links, immutable receipt review, idempotency and conflicts. Browser checks used 1440, 820 and 390 pixel viewports with keyboard section and trend-table access and dark and light themes. Early runs exposed ambiguous test selectors and a phone-width investigation-table overflow. The selectors were scoped, and constraining the scroll region and rendering the source-clock timestamp inline resolved the overflow.
+
+The application database was untouched during implementation and automated verification. Documentation closure retained the recorded frontend and backend runs. The current branch, remote-tracking ref and live GitHub tip matched the starting HEAD. The index was empty, `git diff --check` passed for tracked changes, and the ten new files passed the same whitespace check against an empty source. The manifest and seven trusted payloads matched the accepted fingerprints.
+
+### Phase 4.5.1C live browser acceptance
+
+On December 8, 2026, the owner verified the authenticated `/app/quality` workspace and Wafer Explorer in the live application. The submitted screenshots established the dashboard navigation and controls, coverage and channel composition, all four quality distributions, stability and its nine-cell cross-tabulation, both targets' operational metrics, resistance exact-value mode, and the expanded model-version disclosure. They also showed the manufacturing-time charts and expanded data table, warning diagnostics, high-error references, model-version and combined date/version filters, manual and upload filters, and an empty cohort with unavailable proportions. The existing receipt and identifiers, the open form for the second wafer, the new immutable receipt and the updated aggregates were also screenshot-confirmed.
+
+The owner separately confirmed light theme and phone-width layout, six wafers for `equipment_1`, daily trend rendering, and an investigation limit of one showing one reference and one omitted pair per target. The owner also confirmed wafer link destinations, URL filter persistence after reload, reset and refresh behavior, persistence of the new receipt UUID after page refresh, and unchanged paired metrics for both targets after the attachment.
+
+| Unfiltered evidence before attachment | Browser acceptance result |
+| --- | --- |
+| Recorded wafers, selected predictions and channels | 24 wafers and 24 selected predictions. The expanded disclosure showed all 24 selected predictions from version 1.0.0. Manual 3, upload 21, replay 0, other 0. |
+| Physical evidence and paired errors | Two physical measurements and two pairs per target. Both targets' displayed metrics matched the previously accepted independent database arithmetic. Resistance exact-value mode displayed the full returned numeric precision. |
+| Quality and stability | One canonical receipt. Quality and stability coverage each 1/24. Each of the four quality fields had 1 good, 0 bad and 23 unavailable. Stability had 0 stable, 1 unstable and 23 unavailable. |
+| Warnings | 24 flagged, 24 elevated missingness, 11 extreme sensor values. Unknown equipment, missing equipment and other codes each 0. |
+| Manufacturing runstart | Four dated wafers in July 2021, 16 in August 2021 and four with unavailable timestamps. |
+
+The existing receipt for `V612558718` matched accepted Phase 4.5.1A evidence. Wafer `a2d3b4a7-627e-4ebc-b602-df39959f52be` displayed observation `0b3a2826-ef88-4724-8efe-545eb575cbe7` and attachment job `cd7bcb01-15a4-425a-830c-1c0e762a0a09`. The immutable receipt showed all four good labels, unstable recorded stability, Infineon AlCu historical provenance, `apc_spc_AlCu_inputs_outputs.csv`, source wafer ID `V612558718`, an unavailable observation timestamp, and the original application receipt timestamp.
+
+The owner confirmed an open slot for `V612515011` (wafer `df6613e1-e507-42b3-9dd8-9215b2981f80`) and independently ran the original-source extractor.
+
+```powershell
+.\.venv-app\Scripts\python.exe -m scripts.extract_quality --wafer-id V612515011
+```
+
+The extracted thickness, resistance, resistivity and overall labels were all `good`. Stability was `stable`. Provenance was `infineon_alcu`, reference `apc_spc_AlCu_inputs_outputs.csv`, source wafer ID `V612515011` and `measured_at: null`. The owner submitted those values through the frontend. The screenshot showed the form replaced by the immutable receipt, with all extracted fields, an unavailable observation timestamp, observation UUID `d1669add-3835-4720-aa04-d4faf1406f52`, job UUID `5821ed69-bf4e-497f-86f5-3487dc5e53f7`, and displayed application receipt timestamp `2026-12-08 12:05:10 +05:30`. The owner confirmed the same observation UUID after refresh. HTTP creation status, a genuine keyed retry, a separate attachment-job API lookup and a complete before-and-after wafer field comparison were outside the recorded verification for this attachment.
+
+| Unfiltered evidence after attachment | Screenshot-confirmed result |
+| --- | --- |
+| Cohort, physical measurements, pairs and channels | 24 wafers, 24 selected predictions, two physical measurements, two paired wafers, 24 flagged wafers, three manual and 21 upload. |
+| Quality and stability coverage | Two canonical quality receipts and two known stability records. Each coverage was 2/24 (8.3333%). |
+| Each of the four quality fields | 2 good, 0 bad and 22 unavailable. Good among known was 2/2 (100%). Known-label coverage was 2/24. |
+| Stability | 1 stable, 1 unstable and 22 unavailable. Stable and unstable shares among known were each 1/2 (50%). |
+| Quality–stability cross-tabulation | 1 good/stable, 1 good/unstable and 22 unavailable/unavailable. All other cells were zero. The nine cells sum to 24. |
+
+The additional receipt increased evidence coverage. Recorded good shares describe the known labels, and estimating production yield or changes in manufacturing quality requires different evidence. The paired summaries describe selectively attached measurements in original dataset units and remain distinct from frozen research evaluation. [Browser walkthrough](deployment_guide.md#phase-451c-browser-verification) · [Independent arithmetic](#phase-451b-live-acceptance)
+
 ## Phase 4.5.1B operational analytics
 
 **Complete and accepted on December 8, 2026.** The automated results below are the implementation baseline. Closure did not rerun the regression suites. Development started on `feature/application-mvp` at `19263b8219cc7849c7b6f7fd250128d78279b224`, the committed and accepted Phase 4.5.1A. HEAD, the remote-tracking ref and the live GitHub branch matched. The initial index and tracked working tree were clean. The pre-existing untracked `Microsoft/` was left untouched.
@@ -64,7 +118,7 @@ The owner inspected and executed the documented independent SQL/Python audit for
 | Mean thickness | 2 | 2 | 0 | 0.4126537666464998 | 0.4646464958887181 | 0.2739028517122539 | 0.2135725521084595 |
 | Mean resistance | 2 | 2 | 0 | 8.404517802198088e-6 | 1.0546809505953848e-5 | 0.2879355331490505 | -6.371755744487848e-6 |
 
-Live verification performed no new attachments, migrations or application database writes. Phase 4.5.1 remains open. Phase 4.5.1C, the Quality Monitoring frontend, is next.
+The Phase 4.5.1B API verification was read-only. The later Phase 4.5.1C browser acceptance records the owner's separate attachment and the completion of Phase 4.5.1. [Frontend live acceptance](#phase-451c-live-browser-acceptance)
 
 ## Phase 4.5.1A observed quality foundation
 

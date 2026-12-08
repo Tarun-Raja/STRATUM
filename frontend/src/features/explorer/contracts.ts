@@ -1,5 +1,7 @@
 import type { Target, WaferListItem } from '../../lib/api/contracts'
 import type { Warnings } from '../metrology/contracts'
+import type { ObservationProvenance } from './measurement'
+import type { QualityField, QualityLabel, StabilityLabel } from '../quality/contracts'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type Prediction = NonNullable<WaferListItem['latest_prediction']>
@@ -39,7 +41,18 @@ export interface WaferDetail extends Omit<WaferListItem, 'latest_prediction'> {
   prediction_history: HistoryRecord[]
   measurements: MeasurementRecord[]
   measurement_comparisons: Comparison[]
+  quality_observation: QualityObservation | null
   output_scale: 'dataset_units'
+}
+export interface QualityPayload extends Record<QualityField, QualityLabel | null> {
+  stable_state: StabilityLabel | null
+  provenance: ObservationProvenance
+}
+export interface QualityObservation extends QualityPayload {
+  id: string
+  wafer_id: string
+  job_id: string
+  received_at: string
 }
 export interface Feature {
   feature: string

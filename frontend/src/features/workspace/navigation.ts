@@ -7,7 +7,7 @@ export const navigation = [
     { name: 'Wafer Explorer', path: 'wafers', Icon: Layers3, summary: 'Wafer records, prediction history and physical measurement comparison.', phase: '' },
   ] },
   { group: 'Monitoring', routes: [
-    { name: 'Quality Monitoring', path: 'quality', Icon: Activity, summary: 'Review measured quality labels and observed material properties.', phase: '4.5' },
+    { name: 'Quality Monitoring', path: 'quality', Icon: Activity, summary: 'Review recorded quality, evidence coverage and paired prediction errors.', phase: '' },
     { name: 'Equipment Analytics', path: 'equipment', Icon: CircuitBoard, summary: 'Review equipment-level summaries and paired observations.', phase: '4.5' },
     { name: 'Replay Jobs', path: 'replay', Icon: ListRestart, summary: 'Review jobs that simulate the chronological arrival of historical records.', phase: '4.5' },
   ] },

@@ -1,12 +1,12 @@
 # STRATUM frontend
 
-The frontend includes the six-chapter public research site, authentication, Overview, Research, Virtual Metrology, Wafer Explorer and Model Analytics. Phase 4.4.4 is complete following the user's final visual and functional acceptance of Model Analytics. Phase 4.5.1, Quality Monitoring, is the next implementation phase. [Final acceptance](../docs/testing_report.md#phase-444-final-user-acceptance)
+The frontend includes the six-chapter public research site, authentication, Overview, Research, Virtual Metrology, Wafer Explorer, Model Analytics and Quality Monitoring. Phase 4.5.1C and the full Quality Monitoring phase were accepted on December 8, 2026 following genuine browser verification. Phase 4.5.2, Equipment Analytics, is next. [Browser acceptance](../docs/testing_report.md#phase-451c-live-browser-acceptance)
 
 ## Local setup
 
 This frontend targets Node.js 24.x and npm 11.x. The lockfile was generated with Node.js 24.14.0 and npm 11.9.0 on Windows. Use current Chromium, Firefox or Safari versions with support for CSS colour mixing and AbortSignal composition.
 
-Start the existing backend from the repository root after preparing the local PostgreSQL database, Alembic revision `0002_batch_metadata`, trusted bundle 1.0.0 and backend `.env`. Perform first-time setup using the backend instructions. [Backend setup](../backend/README.md)
+Start the existing backend from the repository root after preparing the local PostgreSQL database, Alembic revision `0003_quality_observations`, trusted bundle 1.0.0 and backend `.env`. Perform first-time setup using the backend instructions. [Backend setup](../backend/README.md)
 
 ```powershell
 .\.venv-app\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
@@ -21,6 +21,16 @@ npm.cmd run dev -- --port 5173 --strictPort
 ```
 
 Open `http://127.0.0.1:5173/`. Vite proxies `/api/v1/` and `/health/` to port 8000. No frontend environment file is required locally. For a custom API origin, copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the HTTPS origin, or HTTP on loopback. The value is public build configuration. For cross-origin access, the backend must allow the exact frontend origin. The current backend does not expose Retry-After to cross-origin JavaScript, so the client can only show the server wait duration when the header is available. The same-origin proxy preserves it.
+
+## Quality Monitoring
+
+The authenticated `/app/quality` route reads `GET /api/v1/analytics/quality` for coverage, quality and stability, paired prediction performance, manufacturing trends, warnings and bounded high-error references. `GET /api/v1/analytics/overview` adds ingestion-channel counts from a separate snapshot. Coverage values show counts, denominators and fractions formatted as percentages. MAPE is formatted directly from `mape_percent`. Operational metrics use original dataset units and link to Wafer Explorer for individual evidence.
+
+**Apply filters** writes the cohort, trend and investigation controls to the URL. Model and equipment identifiers are exact, and manufacturing date bounds use the source clock with inclusive start and exclusive end. Superseded reads are aborted and their responses ignored. **Refresh evidence** reads both endpoints again. A failed channel request has its own retry. Persisted analytics can be read during a model outage.
+
+Matched means and bucket counts use native bar charts with accessible labels and a keyboard-accessible data table. The table also exposes independently summarized predicted and measured populations. Investigation links target the stored wafer UUID. The paired version count comes from the detailed response. Where the API supplies only a subset of the paired version identifiers through investigation, the interface discloses that boundary.
+
+The Wafer Explorer **Quality Evidence** tab uses the nullable `quality_observation` receipt and the existing `POST /api/v1/wafers/{id}/quality-observation` contract. An open slot allows a manual entry with an explicit manual or historical provenance selection and a confirmation of the immutable attachment. The request can retain its payload and idempotency key for an uncertain retry within the authenticated session. The saved record is read from wafer detail after submission. [API semantics](../docs/operational_analytics.md) · [Quality evidence provenance](../docs/quality_evidence.md) · [Owner verification and screenshot checkpoints](../docs/deployment_guide.md#phase-451c-browser-verification)
 
 ## Live Model Analytics verification
 
