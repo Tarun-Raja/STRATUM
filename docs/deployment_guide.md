@@ -1,5 +1,263 @@
 # Deployment guide
 
+## Phase 4.5.1B user verification
+
+The owner completed this procedure using PowerShell 7.7.0 on December 8, 2026. Phase 4.5.1B is complete and accepted. The commands remain available for repeating the read-only checks against the workspace as it changes. [Live acceptance and observed results](testing_report.md#phase-451b-live-acceptance)
+
+Use the existing migrated application workspace and the account that owns its historical wafer. Run these blocks from the repository root in PowerShell 7.5 or later. This procedure reads existing evidence. Sign-in uses the existing POST login, which issues a token without writing evidence. No migration, attachment or replay is needed. Keep the workspace idle during comparisons across separate requests. Each analytics request has its own consistent snapshot.
+
+### 1. Start the backend and authenticate
+
+In the first terminal:
+
+```powershell
+.\.venv-app\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+In a second terminal, use the same session for the remaining PowerShell blocks:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$analyticsBase = 'http://127.0.0.1:8000'
+$ready = Invoke-RestMethod "$analyticsBase/health/ready"
+if ($ready.status -ne 'ready' -or !$ready.database -or !$ready.model) { throw 'Check backend readiness' }
+$credential = Get-Credential -Message 'Enter the owning STRATUM email and password'
+if (!$credential) { throw 'Login cancelled' }
+$body = @{ email = $credential.UserName; password = $credential.GetNetworkCredential().Password }
+$login = Invoke-RestMethod "$analyticsBase/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+$analyticsHeaders = @{ Authorization = "Bearer $($login.access_token)" }
+Remove-Variable credential, body, login
+
+function Get-StratumEvidence([string]$path, [hashtable]$filters = @{}) {
+    $parts = foreach ($key in $filters.Keys) {
+        '{0}={1}' -f [uri]::EscapeDataString($key), [uri]::EscapeDataString([string]$filters[$key])
+    }
+    $query = if ($parts) { '?' + ($parts -join '&') } else { '' }
+    $response = Invoke-WebRequest "$analyticsBase/api/v1/$path$query" -Headers $analyticsHeaders
+    ConvertFrom-Json -InputObject $response.Content -DateKind String
+}
+
+$analyticsOwner = (Get-StratumEvidence 'auth/me').id
+```
+
+### 2. Read the overview, detailed evidence and recorded denominators
+
+```powershell
+$overview = Get-StratumEvidence 'analytics/overview'
+$quality = Get-StratumEvidence 'analytics/quality'
+$overview | ConvertTo-Json -Depth 6
+$quality.coverage | ConvertTo-Json -Depth 6
+$quality.recorded_quality | ConvertTo-Json -Depth 6
+$quality.recorded_stability | ConvertTo-Json -Depth 6
+$quality.quality_stability | ConvertTo-Json -Depth 6
+$quality.warnings | ConvertTo-Json -Depth 6
+$quality.model_versions | ConvertTo-Json -Depth 6
+$quality.trends | ConvertTo-Json -Depth 8
+$quality.paired | ConvertTo-Json -Depth 6
+```
+
+Compare the two observed wafer counts and shared coverage fields. Selected and absent predictions sum to the cohort. Measurement attachments may outnumber eligible pairs. For each property and overall quality, good + bad + unavailable equals the cohort, while the denominator for good and bad shares is the corresponding known count. Check the same identities for stability. A wafer with good overall quality can have unstable recorded stability. In the warning summary, available + unavailable equals selected predictions, and flagged + clear equals available. Additive totals are valid for those two identities. Per-code counts can overlap. Check the reported time basis and actual bucket starts. Returned bucket wafer counts, omitted dated wafers and unavailable timestamps sum to the cohort. Check each bucket's paired count and both paired means separately from its unpaired means. Record the current values as observed, including any unavailable or empty groups.
+
+### 3. Verify the previously observed wafers and filter with persisted values
+
+```powershell
+$first = Get-StratumEvidence 'wafers/a2d3b4a7-627e-4ebc-b602-df39959f52be'
+$second = Get-StratumEvidence 'wafers/df6613e1-e507-42b3-9dd8-9215b2981f80'
+$references = @(
+    @{ detail = $first; source = 'V612558718'; tp = 150.79783630371094; tm = 150.17160998495598
+       rp = 0.0029088386800140142; rm = 0.0029236149535607 },
+    @{ detail = $second; source = 'V612515011'; tp = 152.00534057617188; tm = 152.20442179070992
+       rp = 0.00288702012039721; rm = 0.0028849873583395 }
+)
+foreach ($reference in $references) {
+    $wafer = $reference.detail
+    $latest = $wafer.prediction_history | Select-Object -First 1
+    $pair = $wafer.measurement_comparisons | Select-Object -First 1
+    $measurement = $wafer.measurements | Select-Object -First 1
+    if ($wafer.source_wafer_id -cne $reference.source -or !$latest -or !$pair -or !$measurement -or
+        $pair.prediction_id -cne $latest.id -or $pair.measurement_id -cne $measurement.id -or
+        $pair.model_version -cne $latest.model_version -or
+        $latest.predictions.mean_thickness -ne $reference.tp -or $measurement.mean_thickness -ne $reference.tm -or
+        $latest.predictions.mean_resistance -ne $reference.rp -or $measurement.mean_resistance -ne $reference.rm -or
+        $pair.mean_thickness.predicted_value -ne $reference.tp -or $pair.mean_thickness.measured_value -ne $reference.tm -or
+        $pair.mean_resistance.predicted_value -ne $reference.rp -or $pair.mean_resistance.measured_value -ne $reference.rm) {
+        Write-Warning "Reference differs for $($reference.source). Use current evidence for arithmetic."
+    }
+}
+$first.quality_observation
+$second.quality_observation
+
+$equipment = $first.equipment
+$version = $first.prediction_history[0].model_version
+$start = $first.runstart
+if ($equipment) { Get-StratumEvidence 'analytics/overview' @{ equipment = $equipment } | ConvertTo-Json -Depth 6 }
+if ($version) { Get-StratumEvidence 'analytics/quality' @{ model_version = $version; investigation_limit = 0 } | ConvertTo-Json -Depth 8 }
+if ($start) {
+    $parsed = [datetime]::Parse($start, [Globalization.CultureInfo]::InvariantCulture)
+    $before = $parsed.AddDays(1).ToString('yyyy-MM-ddTHH:mm:ss.ffffff', [Globalization.CultureInfo]::InvariantCulture)
+    Get-StratumEvidence 'analytics/quality' @{
+        runstart_from = $start; runstart_before = $before; trend_interval = 'day'; trend_limit = 4
+    } | ConvertTo-Json -Depth 8
+}
+
+$absentEquipment = 'verification-' + [guid]::NewGuid().ToString('N')
+$empty = Get-StratumEvidence 'analytics/quality' @{ equipment = $absentEquipment }
+if ($empty.cohort.wafer_count -ne 0 -or $empty.coverage.selected_prediction.proportion -ne $null -or
+    $empty.paired.mean_thickness.mae -ne $null -or $empty.trends.buckets.Count -ne 0) { throw 'Unexpected empty cohort' }
+```
+
+If a reference returns 404, use a currently owned wafer from Wafer Explorer. If the first detail lacks equipment, model version or runstart, use a persisted value from another owned wafer. Confirm the equipment and version matches, and check that the inclusive manufacturing date starts with the returned timestamp and that records on or after the exclusive bound are absent. A trend bucket starts at its calendar boundary, even when the filter starts later that day. For V612558718, check the existing quality observation ID `0b3a2826-ef88-4724-8efe-545eb575cbe7`, its four good labels, and unstable state, if still visible. V612515011 previously had no quality attachment. If its current state differs, use the actual response as evidence.
+
+Compare a bounded high-error reference to its current wafer detail:
+
+```powershell
+foreach ($target in 'mean_thickness', 'mean_resistance') {
+    $item = $quality.investigation.$target.items | Select-Object -First 1
+    if (!$item) { continue }
+    $detail = Get-StratumEvidence "wafers/$($item.wafer_id)"
+    $pair = $detail.measurement_comparisons | Where-Object measurement_id -CEQ $item.measurement_id
+    if ($detail.prediction_history[0].id -cne $item.prediction_id -or $pair.prediction_id -cne $item.prediction_id -or
+        $pair.$target.predicted_value -ne $item.predicted_value -or $pair.$target.measured_value -ne $item.measured_value -or
+        $pair.$target.signed_residual -ne -$item.signed_error) { throw "Investigate changed or mismatched evidence for $target" }
+}
+```
+
+### 4. Independently calculate errors for the actual owner cohort
+
+Run the following block on the machine hosting the existing local application. It uses the nonprivileged application database connection from local configuration, sets the owner from the authenticated `/auth/me` response and reads one repeatable-read, read-only snapshot. It selects the latest prediction from the ordered history with PostgreSQL `DISTINCT ON`, then computes metrics independently in Python from the raw values. The block prints only paired counts and error metrics. It checks the entire unfiltered cohort. For a smaller filtered comparison, set `$analyticsAuditFilters` below and use the same filters for the HTTP request and the read-only calculation.
+
+```powershell
+$analyticsAuditFilters = @{}
+# Example using a previously verified persisted filter:
+# $analyticsAuditFilters = @{ model_version = $version }
+$verifyQuality = Get-StratumEvidence 'analytics/quality' ($analyticsAuditFilters + @{ investigation_limit = 0 })
+$auditFilterJson = $analyticsAuditFilters | ConvertTo-Json -Compress
+# Transfer only the owner UUID and filters as arguments. Python reads the database configuration locally.
+$auditFilterArg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($auditFilterJson))
+$auditJson = @'
+import base64
+import json
+import math
+import sys
+from datetime import datetime
+from decimal import Decimal, localcontext
+from uuid import UUID
+
+from sqlalchemy import text
+from backend.app.config import PRODUCTION_ENV, database_settings, environment
+from backend.app.db import make_engine
+
+owner = UUID(sys.argv[1])
+filters = json.loads(base64.b64decode(sys.argv[2]))
+assert filters.keys() <= {"equipment", "model_version", "runstart_from", "runstart_before", "ingestion_source"}
+settings = database_settings(environment(PRODUCTION_ENV))
+u = settings.url
+assert (u.host, u.port, u.database, u.username, bool(u.query)) == ("127.0.0.1", 5432, "stratum", "stratum_app", False)
+conditions = ["w.owner_id = :owner"]
+params = {"owner": owner}
+for name, column in (("equipment", "w.equipment"), ("ingestion_source", "j.source_type")):
+    if name in filters:
+        conditions.append(f"{column} = :{name}")
+        params[name] = filters[name]
+for name, operator in (("runstart_from", ">="), ("runstart_before", "<")):
+    if name in filters:
+        conditions.append(f"w.runstart {operator} :{name}")
+        params[name] = datetime.fromisoformat(filters[name])
+if "runstart_from" in filters or "runstart_before" in filters:
+    conditions.append("w.runstart BETWEEN :minimum AND :maximum")
+    params.update(minimum=datetime.min, maximum=datetime.max)
+query = f"""
+    WITH owned AS (
+        SELECT w.id, w.owner_id FROM wafers w
+        JOIN ingestion_jobs j ON j.id = w.job_id AND j.owner_id = w.owner_id
+        WHERE {' AND '.join(conditions)}
+    ),
+    latest AS (
+        SELECT DISTINCT ON (p.wafer_id)
+            p.wafer_id, p.owner_id, p.model_version, p.mean_thickness, p.mean_resistance
+        FROM predictions p
+        JOIN owned w ON p.wafer_id = w.id AND p.owner_id = w.owner_id
+        WHERE p.owner_id = :owner
+        ORDER BY p.wafer_id, p.created_at DESC, p.id DESC
+    )
+    SELECT p.mean_thickness, m.mean_thickness, p.mean_resistance, m.mean_resistance
+    FROM latest p
+    JOIN measurements m ON m.wafer_id = p.wafer_id AND m.owner_id = p.owner_id
+    WHERE m.owner_id = :owner
+"""
+if "model_version" in filters:
+    query += " AND p.model_version = :model_version"
+    params["model_version"] = filters["model_version"]
+
+def as_json(value):
+    number = float(value)
+    return number if math.isfinite(number) and (number != 0 or value == 0) else None
+
+engine = make_engine(settings)
+targets = ("mean_thickness", "mean_resistance")
+with engine.connect() as conn, localcontext() as ctx:
+    ctx.prec = 1600
+    conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+    assert conn.execute(text("""
+        SELECT current_database(), session_user, current_user, rolsuper, rolbypassrls
+        FROM pg_roles WHERE rolname = current_user
+    """)).one() == ("stratum", "stratum_app", "stratum_app", False, False)
+    assert conn.scalar(text("SELECT active FROM users WHERE id = :owner"), {"owner": owner}) is True
+    conn.execute(text("SELECT set_config('stratum.owner_id', CAST(:owner AS text), true)"), {"owner": owner})
+    totals = {name: [0, Decimal(0), Decimal(0), Decimal(0), Decimal(0)] for name in targets}
+    with conn.execute(text(query).execution_options(stream_results=True), params) as records:
+        for predicted_t, measured_t, predicted_r, measured_r in records:
+            for name, p, m in zip(targets, (predicted_t, predicted_r), (measured_t, measured_r)):
+                if not all(v is not None and math.isfinite(v) and v > 0 for v in (p, m)):
+                    continue
+                error = Decimal.from_float(p - m)
+                sums = totals[name]
+                sums[0] += 1
+                sums[1] += abs(error)
+                sums[2] += error * error
+                sums[3] += 100 * abs(error) / Decimal.from_float(m)
+                sums[4] += error
+    output = {}
+    for name, (count, absolute, squared, percentage, signed) in totals.items():
+        values = (absolute / count, (squared / count).sqrt(), percentage / count, signed / count) if count else (None,) * 4
+        output[name] = {"paired_count": count, "mape_count": count, "mape_excluded_count": 0}
+        output[name].update((metric, as_json(value) if value is not None else None) for metric, value in
+                            zip(("mae", "rmse", "mape_percent", "bias"), values))
+    print(json.dumps(output, allow_nan=False))
+engine.dispose()
+'@ | & .\.venv-app\Scripts\python.exe - $analyticsOwner $auditFilterArg
+if ($LASTEXITCODE -ne 0) { throw 'Independent read-only calculation failed' }
+$audit = $auditJson | ConvertFrom-Json
+foreach ($target in 'mean_thickness', 'mean_resistance') {
+    $expected = $audit.$target
+    $reported = $verifyQuality.paired.$target
+    foreach ($name in 'paired_count', 'mape_count', 'mape_excluded_count') {
+        if ($expected.$name -ne $reported.$name) { throw "Denominator differs for $target/$name" }
+    }
+    foreach ($name in 'mae', 'rmse', 'mape_percent', 'bias') {
+        if (($null -eq $expected.$name) -or ($null -eq $reported.$name)) {
+            if ($expected.$name -ne $reported.$name) { throw "Availability differs for $target/$name" }
+            continue
+        }
+        $tolerance = [Math]::Abs($expected.$name) * 1e-12
+        if ($name -eq 'bias') { $tolerance = [Math]::Max($tolerance, [double]$expected.mae * 1e-15) }
+        if ([Math]::Abs($expected.$name - $reported.$name) -gt $tolerance) { throw "Metric differs for $target/$name" }
+    }
+}
+$audit
+Remove-Variable analyticsHeaders
+```
+
+If the two historical references are unchanged and the selected eligible set for each target consists of precisely those two wafers, their reference arithmetic is:
+
+| Target | Errors in wafer order above | MAE | RMSE | MAPE (%) | Bias |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mean thickness | +0.6262263187549593, −0.19908121453804029 | 0.4126537666464998 | 0.46464649588871815 | 0.2739028517122539 | +0.2135725521084595 |
+| Mean resistance | −0.000014776273546685936, +0.00000203276205771024 | 0.000008404517802198088 | 0.000010546809505953848 | 0.2879355331490505 | −0.000006371755744487848 |
+
+These values describe just the two previously observed pairs. The independent calculation above verifies the full selected set even when the two references cannot be isolated through supported filters. Record the actual readiness and HTTP outcomes, cohort and pair counts, verification results for the selected filters, and the independent arithmetic outcome for the phase gate.
+
+
 ## Phase 4.5.1A user verification
 
 The user completed this procedure on December 8, 2026. The accepted application database reached revision `0003_quality_observations`. The steps below document the initial upgrade and first attachment. To review the accepted wafer, use authenticated GET requests for its existing observation and job. [Live acceptance](testing_report.md#phase-451a-live-acceptance)

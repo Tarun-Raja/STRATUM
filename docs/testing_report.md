@@ -1,5 +1,71 @@
 # Testing plan and evidence ledger
 
+## Phase 4.5.1B operational analytics
+
+**Complete and accepted on December 8, 2026.** The automated results below are the implementation baseline. Closure did not rerun the regression suites. Development started on `feature/application-mvp` at `19263b8219cc7849c7b6f7fd250128d78279b224`, the committed and accepted Phase 4.5.1A. HEAD, the remote-tracking ref and the live GitHub branch matched. The initial index and tracked working tree were clean. The pre-existing untracked `Microsoft/` was left untouched.
+
+| Command or check | Actual result |
+| --- | --- |
+| Dedicated database preflight | `127.0.0.1:5432/stratum_test`, session and current role `stratum_test_app`, database owner `stratum_test_app`, superuser and BYPASSRLS both false, `0003_quality_observations`, zero users. |
+| `.\.venv-app\Scripts\python.exe -m pytest backend/tests/test_analytics.py -q -rs -x -p no:cacheprovider --tb=short` | **33 passed, 0 failed, 0 skipped, 2 warnings** in 2.95 seconds. |
+| `.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short` | **275 passed, 0 failed, 0 skipped, 2 warnings** in 27.10 seconds. Warnings were the existing Starlette test-client httpx and AnyIO BlockingPortal deprecations. |
+| `.\.venv-app\Scripts\python.exe -m pip check` | `No broken requirements found.` |
+| Alembic heads, current and check | `0003_quality_observations (head)`. The guarded suite exercised the existing migration round trip. A separate read-only `command.current` and `command.check` against the isolated database reported `No new upgrade operations detected.` |
+| Trusted bundle and protected files | Manifest SHA-256 `eece2cb7b35742aed27eb4c83196deda4e9132ac4cd928e97266cedb643e06c6`. All seven payload SHA-256 values matched the committed serialization evidence. Git comparison was clean for the protected research, ML implementation, dependencies and frontend. |
+| Frontend baseline | Retained from prior verification. 68 Vitest and 14 Playwright passes, TypeScript passed, zero violations reported across 21 selected axe scans. No frontend rerun in this phase. |
+
+The new tests use synthetic PostgreSQL records. They cover deterministic latest selection and ties, versions, exact filters and bounds, all evidence and denominator identities, independent thickness and resistance pair arithmetic, invalid legacy values, subnormal and overflow cases, quality and stability disagreements, overlapping stored warnings, occupied buckets, missing dates, truncation and owner-safe detail navigation. Full-response owner isolation compares before and after another owner's inserts. A concurrent same-owner insert between analytical reads shows that all counts, versions, trends and references use the original snapshot. Instrumentation verified repeatable-read, read-only and a fixed query count. The tests also cover unauthenticated access, structured errors, database and model unavailability, unsupported methods, and consistency with Wafer Explorer residuals.
+
+The independent synthetic hand cases used thickness errors +2 and −1 and resistance errors −0.001 and +0.001. Thickness produced MAE 1.5, RMSE √2.5, MAPE 12.5% and signed bias +0.5. Resistance produced MAE and RMSE 0.001, MAPE 12.5% and signed bias approximately zero. Each used two pairs. Additional tests verified the paired version population, empty cohorts and two different target populations in trend buckets.
+
+### Synthetic query plan review
+
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` ran on the guarded test database with 5,208 synthetic wafers per owner, two owners, two prediction rows per wafer, approximately one third measured and one fifth with recorded quality. The local PostgreSQL run used rolled-back fixture data and returned the test database to zero users.
+
+| Actual analytics SQL | Execution time | Returned rows |
+| --- | ---: | ---: |
+| Unfiltered summary | 202.428 ms | 1 |
+| Equipment-filtered summary | 30.117 ms | 1 |
+| Equipment-filtered trend, 24 latest populated days | 16.203 ms | 24 |
+| Equipment-filtered thickness investigation, limit 10 | 9.911 ms | 10 |
+
+The equipment-filtered plans used `ix_wafers_owner_equipment`. The prediction lookup used `uq_predictions_wafer_version`. No temporary blocks were read or written in these plans. These timings characterize the isolated fixture and current plans, with no production latency claim. The initial fixture loader failed because its inline JSON was parsed as a SQL bind parameter. It was corrected to use PostgreSQL JSON construction and the successful timings above came from the rerun.
+
+All six PowerShell walkthrough blocks parsed successfully. The walkthrough SQL and independent Python arithmetic matched the analytics summary on the isolated synthetic data for an unfiltered cohort, a combined equipment/version/channel/date filter, and an empty cohort. The rehearsal used the test connection and the already-open fixture transaction. Production read-only transaction behavior was verified separately by the API tests.
+
+### Phase 4.5.1B live acceptance
+
+On December 8, 2026, the owner used PowerShell 7.7.0 to complete the [read-only walkthrough](deployment_guide.md#phase-451b-user-verification). Backend readiness passed with the database and model available. Authenticated GET requests to `/api/v1/analytics/overview` and `/api/v1/analytics/quality` agreed on shared cohort and coverage statistics. These figures describe the workspace at verification time.
+
+| Evidence | Observed unfiltered result |
+| --- | --- |
+| Wafers and predictions | 24 recorded wafers, 24 selected predictions, zero without predictions. All selected predictions used version 1.0.0. The cohort and paired metrics were single-version. |
+| Physical measurement | 2 attachment records and 22 wafers without an attachment. Each target had 2 valid measurements and 2 eligible pairs. Measurement coverage was 2/24. |
+| Quality and stability | 1 canonical quality observation, 23 wafers without one, and coverage of 1/24 for quality and independently for stability. Each of the four quality fields had 1 good, 0 bad and 23 unavailable. Good among known was 1/1. Stability had 0 stable, 1 unstable and 23 unavailable. The nine-cell cross-tab had 1 good/unstable and 23 unavailable/unavailable, with the other seven cells at zero. |
+| Ingestion channels | 21 upload, 3 manual, 0 replay, 0 other. |
+| Persisted warnings | 24 available, 24 flagged, 0 clear. Elevated missingness 24, extreme sensor values 11, unknown equipment 0, missing equipment 0, other codes 0. |
+
+Recorded good shares describe known labels only. The overlap in heuristic warning counts reflects input conditions. Manufacturing defects and production yield require separate evidence. The workspace measurements are sparse and selectively attached. The target scales use dataset units with physical units unverified. Ingestion channel identifies the submission path. Historical authenticity and frozen research evaluation are separate from these workspace summaries.
+
+| Check | Observed result |
+| --- | --- |
+| Monthly manufacturing trends | July 2021 had 4 wafers and 4 selected predictions, with zero measurements and null measured means and paired metrics. August 2021 had 16 wafers, 16 selected predictions and 2 measured and paired observations per target. The response distinguished means over all available predictions from means over paired predictions. Four wafers had unavailable manufacturing timestamps. No buckets or wafers were omitted. |
+| Equipment `equipment_1` | 6 wafers, 6 selected predictions, 1 physical measurement, 1 quality observation, 6 flagged wafers and 6 upload-channel records. Cohort coverage denominators were 6. |
+| Version `1.0.0` and investigation limit 0 | All 24 wafers and both pairs per target were retained. The limit returned empty item lists, with 2 eligible and 2 omitted per target. |
+| Manufacturing date range | From inclusive `2021-08-08T09:53:01` to exclusive `2021-08-09T09:53:01`, 2 wafers and 1 pair per target were selected, with one daily bucket starting `2021-08-08T00:00:00`. Unavailable timestamps and omitted buckets were zero. Single-pair errors matched V612558718, with MAE equal to RMSE and absolute bias equal to MAE. |
+| Absent equipment | Zero wafers and pairs, null paired error metrics and selected-prediction coverage, and no trend buckets. All empty-cohort assertions passed. |
+
+The owner independently retrieved both historical details, V612558718 and V612515011, and confirmed their predictions, measurements and measurement associations matched the previously verified values. V612558718 retained its canonical observation with four good labels and unstable stability. V612515011 had no quality observation. Both target investigation lists showed two eligible references, zero omitted references and descending absolute-error ordering. The owner explicitly compared the highest-error item for each target with its wafer detail. Both comparisons confirmed matching prediction and measurement associations and the opposite sign of the Wafer Explorer residual.
+
+The owner inspected and executed the documented independent SQL/Python audit for the entire unfiltered owner cohort. The procedure asserted the application database target and nonprivileged `stratum_app` role, used a repeatable-read read-only transaction and authenticated owner context, and selected current predictions independently using PostgreSQL `DISTINCT ON`. All denominator and metric comparisons passed the documented tolerances.
+
+| Target | Paired | MAPE eligible | MAPE excluded | MAE | RMSE | MAPE (%) | Signed bias |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mean thickness | 2 | 2 | 0 | 0.4126537666464998 | 0.4646464958887181 | 0.2739028517122539 | 0.2135725521084595 |
+| Mean resistance | 2 | 2 | 0 | 8.404517802198088e-6 | 1.0546809505953848e-5 | 0.2879355331490505 | -6.371755744487848e-6 |
+
+Live verification performed no new attachments, migrations or application database writes. Phase 4.5.1 remains open. Phase 4.5.1C, the Quality Monitoring frontend, is next.
+
 ## Phase 4.5.1A observed quality foundation
 
 **Complete and accepted on December 8, 2026.** On December 7, 2026, HEAD, the remote-tracking ref and the live GitHub branch tip matched `5bcd7d90a73950138e13741ca23fa1c5745ed3c4` on `feature/application-mvp`. This is the committed, accepted Model Analytics implementation. The initial index was empty, tracked files were clean and the pre-existing untracked entry was `Microsoft/`. The prior accepted figures were 194 backend tests, 68 Vitest tests, 14 Playwright tests and zero reported axe violations across 21 selected scans.

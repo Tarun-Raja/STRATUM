@@ -29,9 +29,13 @@ def get_session(request: Request) -> Iterator[Session]:
 
 
 @contextmanager
-def owner_transaction(sessions: sessionmaker[Session], owner_id: UUID) -> Iterator[Session]:
+def owner_transaction(
+    sessions: sessionmaker[Session], owner_id: UUID, *, read_only_snapshot: bool = False,
+) -> Iterator[Session]:
     """Set the authenticated owner for this transaction and release it on exit."""
     with sessions.begin() as session:
+        if read_only_snapshot:
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
         session.execute(
             text("SELECT set_config('stratum.owner_id', :owner, true)"),
             {"owner": str(owner_id)},

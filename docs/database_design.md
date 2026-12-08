@@ -1,5 +1,7 @@
 # PostgreSQL design
 
+Phase 4.5.1B uses existing wafer, job, prediction, measurement and quality constraints and indexes. The analytics transaction sets repeatable-read and read-only before setting the owner for RLS. Measurement and quality wafer uniqueness and the latest-prediction lookup preserve one row per wafer. The phase requires no migration or index changes. [Evidence and query design](operational_analytics.md)
+
 Phase 4.5.1A adds `0003_quality_observations`. The new table has one independently received observation per wafer, four constrained nullable quality labels, a separate constrained nullable stability field, provenance and a unique attachment job. Owner-consistent foreign keys, forced RLS and select/insert policies protect the evidence. This revision also adds the `quality` job type. Existing physical measurement fields and source keys keep their prior meanings. [Schema assessment, indexes and migration rationale](quality_evidence.md#schema-decision)
 
 Upgrade creates an empty table and replaces the job source-type check inside the migration transaction. This takes a schema lock on `ingestion_jobs` and validates its existing rows. Downgrade requires the dedicated test database and role. It restores the old job check before dropping the observation table, so retained quality jobs prevent the downgrade. For application recovery use the verified pre-upgrade backup. [Backup and upgrade commands](deployment_guide.md#phase-451a-user-verification) ? [Live acceptance](testing_report.md#phase-451a-live-acceptance)

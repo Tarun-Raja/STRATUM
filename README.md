@@ -12,7 +12,9 @@ Phase 4.2 provides a local FastAPI backend with PostgreSQL and Alembic, registra
 
 Phase 4.3 implements single-wafer prediction, batch CSV ingestion, wafer history, local TreeSHAP and physical measurement attachment. The user verified the Phase 4.4.1 research site and protected workspace and the Phase 4.4.2 Virtual Metrology workflows. Phase 4.4.3 is complete. The user verified the live Wafer Explorer workflows and accepted the final refinements. Phase 4.4.4, the read-only Model Analytics workspace at `/app/models`, is complete following the user's final visual and functional acceptance. [Final acceptance](docs/testing_report.md#phase-444-final-user-acceptance)
 
-Phase 4.5.1A is complete and accepted. An authenticated owner can attach one immutable recorded quality and stability observation independently of physical measurements. Historical uploads continue to use process inputs for prediction. The user verified the application migration and genuine historical attachment. Phase 4.5.1B, Operational Monitoring and Aggregation APIs, is next. [Live acceptance](docs/testing_report.md#phase-451a-live-acceptance) ? [Evidence design](docs/quality_evidence.md) · [Verification commands](docs/deployment_guide.md#phase-451a-user-verification) · [Implementation plan](docs/implementation_plan.md)
+Phase 4.5.1A is complete and accepted. An authenticated owner can attach one immutable recorded quality and stability observation independently of physical measurements. The user verified the application migration and genuine historical attachment. [Live acceptance](docs/testing_report.md#phase-451a-live-acceptance) · [Evidence design](docs/quality_evidence.md)
+
+Phase 4.5.1B is complete and accepted as of December 8, 2026. Authenticated overview and quality endpoints summarize persisted workspace coverage, recorded quality and stability, input warnings, paired errors and manufacturing trends. Phase 4.5.1C, the Quality Monitoring frontend, is next. [Analytics contracts](docs/operational_analytics.md) · [Live acceptance](docs/testing_report.md#phase-451b-live-acceptance)
 
 ## Dataset
 

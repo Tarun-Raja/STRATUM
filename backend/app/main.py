@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
+from .analytics import router as analytics_router
 from .auth import Auth, router as auth_router
 from .batch import router as batch_router
 from .config import Settings
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(batch_router)
     app.include_router(wafer_router)
     app.include_router(model_information_router)
+    app.include_router(analytics_router)
 
     @app.get("/health/live")
     def live() -> LiveStatus:

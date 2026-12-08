@@ -21,7 +21,9 @@ Do not attempt every module in one agent run. Stop after each gate and report co
 
    **Phase 4.5.1A complete and accepted.** The user verified the backup and application migration, genuine historical attachment, identical keyed replay and cross-session persistence. [Live acceptance](testing_report.md#phase-451a-live-acceptance)
 
-   **Phase 4.5.1B, Operational Monitoring and Aggregation APIs, is next.** Phase 4.5.1C covers the Quality Monitoring frontend and integration.
+   **Phase 4.5.1B, Operational Monitoring and Aggregation APIs, is complete and accepted as of December 8, 2026.** The aggregate endpoints are authenticated and owner scoped. [Contract](operational_analytics.md) · [Live acceptance and automated evidence](testing_report.md#phase-451b-operational-analytics) · [Read-only walkthrough](deployment_guide.md#phase-451b-user-verification)
+
+   **Phase 4.5.1C is next.** It covers the Quality Monitoring frontend and integration. Phase 4.5.1 remains open.
 5. Automation: local historical replay command, approved source path, staged measurement attachment, repeat/resume without duplicates. Gate: run twice, verify counts unchanged and predictions preceded measurement attachment in replay workflow. Clearly simulated timestamps.
 6. Grounded assistant: evidence builder, provider adapter, JSON response validation, factual cases, UI. Gate: execute evaluation with real provider if configured; otherwise report provider blocked, only mocked plumbing tests counted.
 7. Integration/release: regression suite, container dependency verification, compose startup, migrations, live browser test, build script, documentation, presentation evidence. Cloud only if verified and credentials available. Record actual outcomes and limitations.

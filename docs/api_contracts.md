@@ -677,11 +677,20 @@ the walkthrough and after creation, keyed replay and the invalid request.
 
 Supply `Idempotency-Key` to replay the original receipt. Creation returns 201, an identical keyed retry returns 200, and conflicting retries or second attachments return 409. Authentication, ownership, duplicate-key checks and validation use the existing error envelope. `GET /api/v1/wafers/{id}` adds nullable `quality_observation` containing the stored POST response. Historical uploads still ignore labels and targets. [Detailed provenance, receipt and errors](quality_evidence.md#attachment-and-retrieval) · [Genuine request and retrieval procedure](deployment_guide.md#phase-451a-user-verification) ? [Live acceptance](testing_report.md#phase-451a-live-acceptance)
 
+## Operational analytics (Phase 4.5.1B)
+
+| Method/path | Response |
+| --- | --- |
+| GET /api/v1/analytics/overview | Effective filters, owner cohort metadata, coverage and counts by persisted ingestion channel. |
+| GET /api/v1/analytics/quality | Effective filters, detailed coverage, selected model versions, recorded quality and independent stability, input warnings, paired errors, bounded manufacturing buckets and Wafer Explorer references. |
+
+Both routes accept `equipment`, `runstart_from`, `runstart_before`, `model_version` and `ingestion_source`. Quality also accepts `trend_interval`, `trend_limit` and `investigation_limit`. The routes require bearer authentication, return 200 for empty cohorts and support 401, 422, 503 and the shared redacted 500 envelope. All data belongs to the authenticated owner, and responses are marked `Cache-Control: no-store`. The PostgreSQL snapshot is read-only and works during a model outage. [Exact filters, response fields, denominators and semantics](operational_analytics.md) · [Read-only user verification](deployment_guide.md#phase-451b-user-verification)
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |
 |---|---|
-| GET /api/v1/analytics/{overview,quality,equipment} | owned data, counts and denominators, filters, null unavailable metrics |
+| GET /api/v1/analytics/equipment | owned equipment summaries with explicit counts and denominators |
 | POST /api/v1/replay | approved local source identifier and batch limit -> replay job (202); no arbitrary paths |
 | GET /api/v1/replay/{id} | state/progress |
 | POST /api/v1/assistant | scope_type, scope_id, question -> answer, evidence references, limitations |
