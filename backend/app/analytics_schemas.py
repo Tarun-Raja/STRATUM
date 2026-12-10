@@ -13,6 +13,7 @@ TARGETS = ("mean_thickness", "mean_resistance")
 QUALITY_FIELDS = ("quality_thickness", "quality_resistance", "quality_resistivity", "quality_overall")
 WARNING_CODES = ("ELEVATED_MISSINGNESS", "EXTREME_SENSOR_VALUES", "UNKNOWN_EQUIPMENT", "MISSING_EQUIPMENT")
 VERSION_LIMIT = 50
+EQUIPMENT_GROUP_LIMIT = 50
 
 
 class CohortFilters(BaseModel):
@@ -44,6 +45,11 @@ class QualityFilters(CohortFilters):
     trend_interval: TrendInterval = "month"
     trend_limit: int = Field(default=24, ge=1, le=60)
     investigation_limit: int = Field(default=10, ge=0, le=50)
+
+
+class EquipmentFilters(CohortFilters):
+    group_limit: int = Field(default=EQUIPMENT_GROUP_LIMIT, ge=1, le=EQUIPMENT_GROUP_LIMIT)
+    group_offset: int = Field(default=0, ge=0, le=2**31 - 1)
 
 
 class CohortInfo(BaseModel):
@@ -251,3 +257,38 @@ class QualityResponse(BaseModel):
     paired: PairedTargets
     trends: Trends
     investigation: Investigation
+
+
+class EquipmentInventory(BaseModel):
+    order: Literal["equipment_c_asc_nulls_last"] = "equipment_c_asc_nulls_last"
+    total_group_count: int
+    returned_group_count: int
+    omitted_group_count: int
+    returned_wafer_count: int
+    omitted_wafer_count: int
+    missing_equipment_wafer_count: int
+
+
+class EquipmentGroup(BaseModel):
+    equipment: str | None
+    wafer_count: int
+    coverage: Coverage
+    ingestion_sources: IngestionComposition
+    unavailable_runstart_count: int
+    recorded_quality: QualityDistributions
+    recorded_stability: StabilityLabels
+    warnings: Warnings
+    paired: PairedTargets
+
+
+class EquipmentDrillDown(BaseModel):
+    quality_path: Literal["/api/v1/analytics/quality"] = "/api/v1/analytics/quality"
+    wafers_path: Literal["/api/v1/wafers"] = "/api/v1/wafers"
+
+
+class EquipmentResponse(BaseModel):
+    filters: EquipmentFilters
+    cohort: CohortInfo
+    inventory: EquipmentInventory
+    groups: list[EquipmentGroup]
+    drill_down: EquipmentDrillDown

@@ -1,5 +1,88 @@
 # Testing plan and evidence ledger
 
+## Phase 4.5.2A Equipment Analytics backend
+
+**Complete and accepted.** Implementation started on `feature/application-mvp` at `967ea42b4070d0acb9981ed38b6d8b5d7056fa62`, the committed and accepted Phase 4.5.1C. The tracking ref and live GitHub branch matched. The initial tracked tree and index were clean. `Microsoft/` was already untracked. The regression results below are from implementation. Closure retained them and checked repository integrity and Git readiness.
+
+| Command or check | Actual result |
+| --- | --- |
+| `.\.venv-app\Scripts\python.exe -m pytest backend/tests tests/test_inference.py -q -rs -p no:cacheprovider --tb=short` | Final run **297 passed, 0 failed, 0 errors, 0 skipped, 2 warnings** in 24.35 seconds with access to the trusted model files and pytest temp directory. Warnings were the existing Starlette httpx and AnyIO deprecations. |
+| Initial runs | The targeted run stopped at a new test that used the analytics cache-header assertion on a wafer-detail response. The test now checks the existing detail contract directly. The first full run in the Windows sandbox recorded 226 passes, 22 failures, 49 setup errors and 2 warnings. Model artifact and pytest temp access were denied. The unrestricted rerun passed. |
+| `.\.venv-app\Scripts\python.exe -m pip check` | `No broken requirements found.` |
+| Alembic heads and guarded current/check | `0003_quality_observations (head)`. The integration suite exercised the existing isolated migration cycle and seeded upgrade. A separate read-only Alembic check on `stratum_test` reported `No new upgrade operations detected.` |
+| Trusted bundle | All seven payload hashes matched the local 1.0.0 manifest and the committed serialization evidence. Manifest SHA-256 matched `eece2cb7b35742aed27eb4c83196deda4e9132ac4cd928e97266cedb643e06c6`. |
+| Owner walkthrough | All four new PowerShell blocks parsed. The application database was outside automated verification. |
+| Retained frontend baseline | 90 Vitest passes, 18 Playwright passes in Edge, zero reported violations over 26 selected axe scans, and passing TypeScript, ESLint and production build. Frontend files were outside this phase and those checks were not rerun. |
+
+The added tests use synthetic records in the guarded `stratum_test` database. They check authentication, cross-owner isolation, absent and null equipment, case-sensitive groups, bounded pages including offsets beyond the inventory, withheld cohorts from older model versions, local date boundaries, ingestion channels, partial evidence, overlapping warnings, quality and stability independence, and consistency with Quality Monitoring, overview and wafer detail. Read-only repeatable-read instrumentation verifies one evidence statement. The arithmetic checks use thickness errors +2 and −1 (MAE 1.5, RMSE √2.5, MAPE 12.5%, bias +0.5) and resistance errors −0.001 and +0.001 (MAE and RMSE 0.001, MAPE 12.5%, bias approximately zero) with different paired wafer populations and different contributing version counts. The extreme-value test checks true zero, subnormal values and MAPE overflow handling. The API tests include both model and database unavailability.
+
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` ran the actual bound query on guarded PostgreSQL with 5,208 synthetic wafers per owner, two owners, 80 named groups plus a null group, two predictions per wafer and partial measurements and quality receipts. The fixture transaction rolled back and the isolated database had zero users afterward. An initial plan probe attempted literal rendering of JSONB bind values and was retried with the actual bound SQL.
+
+| Case | Execution time | SQL rows |
+| --- | ---: | ---: |
+| Default group page | 852.738 ms | 50 |
+| Exact equipment filter | 10.824 ms | 1 |
+| Limit one after offset 50 | 842.919 ms | 1 |
+| Offset beyond the last group | 890.014 ms | 1 totals-only row |
+
+The exact filter used `ix_wafers_owner_equipment`, `uq_predictions_wafer_version` and the unique measurement and quality wafer indexes. The default plan also used the owner/equipment and wafer/version indexes and had a hash join. No plan used temporary blocks. Full-cohort inventory work dominated this isolated fixture even on smaller pages. These timings measure isolated PostgreSQL query execution on synthetic data.
+
+### Phase 4.5.2A live API acceptance
+
+The owner verified readiness with the database and model available. OpenAPI listed GET routes for `/api/v1/analytics/overview`, `/api/v1/analytics/quality` and `/api/v1/analytics/equipment`. Owner authentication succeeded and anonymous equipment access returned HTTP 401. The unfiltered response used the latest persisted prediction association and the original dataset scale.
+
+| Equipment in returned order | Wafers | Unavailable runstart |
+| --- | ---: | ---: |
+| `equipment_1` | 6 | 0 |
+| `equipment_13` | 9 | 4 |
+| `equipment_14` | 4 | 0 |
+| `equipment_2` | 3 | 0 |
+| `equipment_9` | 2 | 0 |
+
+The five groups accounted for all 24 wafers. The live cohort had zero missing-equipment wafers. Null-group behavior was verified with isolated synthetic records.
+
+| Request | Returned equipment | Returned / omitted groups | Returned / omitted wafers | Full cohort |
+| --- | --- | ---: | ---: | ---: |
+| Default | All five | 5 / 0 | 24 / 0 | 24 |
+| `group_limit=1&group_offset=0` | `equipment_1` | 1 / 4 | 6 / 18 | 24 |
+| `group_limit=1&group_offset=1` | `equipment_13` | 1 / 4 | 9 / 15 | 24 |
+| `group_limit=1&group_offset=5` | Empty page | 0 / 5 | 0 / 24 | 24 |
+| Absent equipment identifier | Empty cohort | 0 / 0 | 0 / 0 | 0 |
+
+All pagination reconciliation assertions passed.
+
+| Evidence | `equipment_1` | `equipment_14` |
+| --- | ---: | ---: |
+| Wafers / selected predictions | 6 / 6 | 4 / 4 |
+| Physical records / eligible pairs per target / canonical observations | 1 / 1 / 1 | 1 / 1 / 1 |
+| Physical record, quality observation and known stability coverage | 1/6 each | 1/4 each |
+| Each of the four quality fields, good / bad / unavailable | 1 / 0 / 5 | 1 / 0 / 3 |
+| Stability, stable / unstable / unavailable | 0 / 1 / 5 | 1 / 0 / 3 |
+| Upload-channel wafers | 6 | 4 |
+| Warning evidence, available / unavailable / flagged / clear | 6 / 0 / 6 / 0 | 4 / 0 / 4 / 0 |
+| Elevated missingness / extreme sensor values | 6 / 3 | 4 / 2 |
+| Unknown equipment / missing equipment / other warnings | 0 / 0 / 0 | 0 / 0 / 0 |
+| Unavailable runstart | 0 | 0 |
+
+`Compare-EquipmentQuality` passed for both named groups and the absent identifier. It reconciled cohorts with Quality Monitoring and overview, matched coverage, recorded quality, stability, paired and warning sections, and checked channel counts, unavailable timestamps, denominators and investigation eligibility. For each available target it matched the highest-error reference to wafer detail, including the same prediction and measurement and the opposite sign of the Wafer Explorer residual.
+
+The two historical details were retrieved without missing-reference or changed-evidence warnings. Both retained their previously verified predictions and physical values. `V612558718` belonged to `equipment_1` and held observation `0b3a2826-ef88-4724-8efe-545eb575cbe7` with four good labels and unstable stability. `V612515011` belonged to `equipment_14` and held observation `d1669add-3835-4720-aa04-d4faf1406f52` with four good labels and stable stability.
+
+Combined filters on `equipment_14` returned four wafers for model version `1.0.0`, one wafer in the documented 24-hour manufacturing interval derived from `V612515011`, and four upload-channel wafers. Manual and replay filters returned empty cohorts. The verification output did not include the interval's exact timestamps.
+
+### Independent equipment arithmetic
+
+The owner inspected the documented SQL/Python audit and executed it twice with exact equipment filters. Each run used the authenticated owner context, the nonprivileged `stratum_app` role, an independent latest-prediction query and a read-only repeatable-read transaction. The audit compared directly with filtered Quality Monitoring. The separate cross-endpoint checks established agreement with Equipment Analytics. All denominators and metric values passed the documented tolerance, including differences in the last decimal places.
+
+| Equipment | Target | Paired / MAPE eligible / excluded | MAE | RMSE | MAPE (%) | Signed bias |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `equipment_1` | `mean_thickness` | 1 / 1 / 0 | 0.6262263187549593 | 0.6262263187549593 | 0.4170071285895476 | 0.6262263187549593 |
+| `equipment_1` | `mean_resistance` | 1 / 1 / 0 | 1.4776273546685936e-5 | 1.4776273546685936e-5 | 0.5054110675104382 | −1.4776273546685936e-5 |
+| `equipment_14` | `mean_thickness` | 1 / 1 / 0 | 0.19908121453804029 | 0.19908121453804029 | 0.13079857483496027 | −0.19908121453804029 |
+| `equipment_14` | `mean_resistance` | 1 / 1 / 0 | 2.03276205771024e-6 | 2.03276205771024e-6 | 0.0704599987876629 | 2.03276205771024e-6 |
+
+Each row describes one selectively attached pair in dataset units. Equipment rankings, production yield and defect rates require evidence beyond these paired errors, known-label shares and heuristic warning frequencies. Live verification was read-only with respect to evidence and schema. Phase 4.5.2B, Equipment Analytics frontend, is next. [Repeatable owner walkthrough](deployment_guide.md#phase-452a-equipment-analytics-owner-verification)
+
 ## Phase 4.5.1C Quality Monitoring frontend
 
 **Complete and accepted on December 8, 2026.** This closes Phase 4.5.1, Quality Monitoring, including the previously accepted 4.5.1A and 4.5.1B. Development started on `feature/application-mvp` at `1829777ec8d3b2cf252d2fead572fdf9b2b5537d`, the accepted Phase 4.5.1B commit. The remote-tracking ref and live GitHub branch matched HEAD. The tracked tree and index were initially clean. `Microsoft/` was already untracked.

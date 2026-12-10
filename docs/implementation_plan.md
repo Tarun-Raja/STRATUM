@@ -25,7 +25,9 @@ Do not attempt every module in one agent run. Stop after each gate and report co
 
    **Phase 4.5.1C, Quality Monitoring frontend and observed quality workflow, is complete and accepted.** On December 8, 2026 the owner verified the dashboard, the existing receipt, a new genuine attachment and its updated aggregates. **The full Phase 4.5.1, Quality Monitoring, is complete and accepted.** [Browser acceptance](testing_report.md#phase-451c-live-browser-acceptance)
 
-   **Phase 4.5.2, Equipment Analytics, is next.** The planned workspace covers owner-scoped equipment summaries and target-specific paired evidence with explicit denominators.
+   **Phase 4.5.2A, Equipment Analytics backend, is complete and accepted.** The owner verified the live inventory, pagination, evidence, drill-downs and filters, and completed independent paired arithmetic audits for two groups. [API contract](equipment_analytics.md) · [Live acceptance](testing_report.md#phase-452a-live-api-acceptance)
+
+   **Phase 4.5.2B, Equipment Analytics frontend, is next.** The workspace will consume the bounded group summaries and use existing routes for detail.
 5. Automation: local historical replay command, approved source path, staged measurement attachment, repeat/resume without duplicates. Gate: run twice, verify counts unchanged and predictions preceded measurement attachment in replay workflow. Clearly simulated timestamps.
 6. Grounded assistant: evidence builder, provider adapter, JSON response validation, factual cases, UI. Gate: execute evaluation with real provider if configured; otherwise report provider blocked, only mocked plumbing tests counted.
 7. Integration/release: regression suite, container dependency verification, compose startup, migrations, live browser test, build script, documentation, presentation evidence. Cloud only if verified and credentials available. Record actual outcomes and limitations.

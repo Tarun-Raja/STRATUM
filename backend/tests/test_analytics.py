@@ -13,6 +13,7 @@ from backend.app.models import IngestionJob, Measurement, Prediction, QualityObs
 
 OVERVIEW = "/api/v1/analytics/overview"
 QUALITY = "/api/v1/analytics/quality"
+EQUIPMENT = "/api/v1/analytics/equipment"
 WAFERS = "/api/v1/wafers"
 QUALITY_FIELDS = ("quality_thickness", "quality_resistance", "quality_resistivity", "quality_overall")
 T = "mean_thickness"
@@ -118,7 +119,7 @@ def assert_proportion(value, count, denominator):
                      "proportion": pytest.approx(count / denominator) if denominator else None}
 
 
-@pytest.mark.parametrize("path", (OVERVIEW, QUALITY))
+@pytest.mark.parametrize("path", (OVERVIEW, QUALITY, EQUIPMENT))
 def test_requires_valid_bearer(client, path):
     for headers in ({}, {"Authorization": "Bearer invalid"}):
         response = client.get(path, headers=headers)
@@ -145,6 +146,15 @@ def test_requires_valid_bearer(client, path):
     (QUALITY, {"investigation_limit": -1}, "investigation_limit"),
     (OVERVIEW, {"trend_interval": "month"}, "trend_interval"),
     (QUALITY, {"owner_id": "not-an-owner"}, "owner_id"),
+    (EQUIPMENT, {"group_limit": 0}, "group_limit"),
+    (EQUIPMENT, {"group_limit": 51}, "group_limit"),
+    (EQUIPMENT, {"group_offset": -1}, "group_offset"),
+    (EQUIPMENT, {"group_offset": 2**31}, "group_offset"),
+    (EQUIPMENT, {"equipment": " "}, "equipment"),
+    (EQUIPMENT, {"runstart_before": "2025-01-01T00:00:00Z"}, "runstart_before"),
+    (EQUIPMENT, {"model_version": "a/b"}, "model_version"),
+    (EQUIPMENT, {"ingestion_source": "historical"}, "ingestion_source"),
+    (EQUIPMENT, {"owner_id": "not-an-owner"}, "owner_id"),
 ))
 def test_filter_errors(client, account, path, params, parameter):
     _, headers = account()
@@ -177,6 +187,10 @@ def test_empty_cohort(client, account, workspace, filtered):
         assert [pair[metric] for metric in ("mae", "rmse", "mape_percent", "bias")] == [None] * 4
         assert quality["investigation"][target] == {"eligible_count": 0, "omitted_count": 0, "items": []}
     assert quality["trends"]["buckets"] == []
+    equipment = get(client, EQUIPMENT, headers, **params)
+    assert equipment["cohort"] == quality["cohort"]
+    assert equipment["groups"] == []
+    assert all(value == 0 for key, value in equipment["inventory"].items() if key != "order")
 
 
 def test_coverage_and_versions(client, workspace):
@@ -335,18 +349,20 @@ def test_trends_distinguish_populations_and_bound_output(client, workspace):
 
 def test_owner_isolation_for_entire_response(client, account, workspace):
     _, headers, _ = workspace
-    before = {path: get(client, path, headers) for path in (OVERVIEW, QUALITY)}
+    before = {path: get(client, path, headers) for path in (OVERVIEW, QUALITY, EQUIPMENT)}
     other, other_headers = account()
     with owner_transaction(client.app.state.sessions, other) as session:
         wafer, job = add_wafer(session, other, "other-owner", date="2028-01-01T00:00:00")
         add_prediction(session, other, wafer, 1000, 2000, version="99", payload=warnings("UNKNOWN_EQUIPMENT"))
         add_measurement(session, other, wafer, job, 1, 1)
         add_quality(session, other, wafer, job, quality_overall="bad", stable_state="stable")
-    for path in (OVERVIEW, QUALITY):
+        add_wafer(session, other, "other-exclusive", equipment="foreign")
+    for path in before:
         after = get(client, path, headers)
         assert after == before[path]
         assert str(wafer) not in str(after)
     assert get(client, QUALITY, other_headers)["investigation"][T]["items"][0]["wafer_id"] == str(wafer)
+    assert [group["equipment"] for group in get(client, EQUIPMENT, other_headers)["groups"]] == ["EQ-A", "foreign"]
 
 
 def test_numerical_extremes_and_precision(client, account):
@@ -370,6 +386,8 @@ def test_numerical_extremes_and_precision(client, account):
     adjacent = get(client, QUALITY, headers, equipment="EQ-B")
     assert adjacent["paired"][T]["mae"] == pytest.approx(2.220446049250313e-16, abs=0)
     assert_metrics(adjacent["paired"][R], 1, 1, mae=0, rmse=0, mape=0, bias=0)
+    equipment = get(client, EQUIPMENT, headers)
+    assert [group["paired"] for group in equipment["groups"]] == [extremes["paired"], adjacent["paired"]]
 
 
 def test_version_and_reference_caps_with_ties(client, account):
@@ -440,9 +458,10 @@ def test_model_unavailability_does_not_prevent_database_reads(client, workspace,
     assert client.get("/health/ready").status_code == 503
     assert get(client, QUALITY, headers)["paired"][T]["paired_count"] == 2
     assert get(client, OVERVIEW, headers)["cohort"]["wafer_count"] == 7
+    assert get(client, EQUIPMENT, headers)["groups"][0]["paired"][T]["paired_count"] == 2
 
 
-@pytest.mark.parametrize("path", (OVERVIEW, QUALITY))
+@pytest.mark.parametrize("path", (OVERVIEW, QUALITY, EQUIPMENT))
 def test_database_unavailability_is_redacted(client, account, path):
     _, headers = account()
     engine = client.app.state.sessions.kw["bind"]
@@ -460,3 +479,140 @@ def test_database_unavailability_is_redacted(client, account, path):
     assert response.json()["error"]["code"] == "database_unavailable"
     assert "synthetic-private-database-error" not in response.text
     assert client.post(path, headers=headers).status_code == 405
+
+
+def test_equipment_group_evidence(client, workspace):
+    _, headers, _ = workspace
+    response = get(client, EQUIPMENT, headers)
+    a, b, missing = response["groups"]
+    assert [(g["equipment"], g["wafer_count"]) for g in (a, b, missing)] == [("EQ-A", 3), ("EQ-B", 3), (None, 1)]
+    assert response["cohort"]["wafer_count"] == 7
+    assert response["inventory"] == {
+        "order": "equipment_c_asc_nulls_last", "total_group_count": 3, "returned_group_count": 3,
+        "omitted_group_count": 0, "returned_wafer_count": 7, "omitted_wafer_count": 0,
+        "missing_equipment_wafer_count": 1,
+    }
+    quality = get(client, QUALITY, headers)
+    for key, total in quality["coverage"].items():
+        assert sum(group["coverage"][key]["count"] for group in response["groups"]) == total["count"]
+    for target in (T, R):
+        assert sum(group["paired"][target]["paired_count"] for group in response["groups"]) == (
+            quality["paired"][target]["paired_count"]
+        )
+    assert "synthetic_private_apc" not in str(response)
+    assert a["ingestion_sources"] == {"upload": 2, "manual": 1, "replay": 0, "other": 0}
+    assert_proportion(a["coverage"]["selected_prediction"], 3, 3)
+    assert_proportion(a["coverage"]["measurement_record"], 3, 3)
+    for key in ("thickness_measured", "resistance_measured", "thickness_paired", "resistance_paired"):
+        assert_proportion(a["coverage"][key], 2, 3)
+    assert_proportion(a["coverage"]["quality_observation"], 3, 3)
+    assert_proportion(a["coverage"]["known_overall_quality"], 2, 3)
+    assert_proportion(a["coverage"]["known_stability"], 3, 3)
+    overall = a["recorded_quality"]["quality_overall"]
+    assert (overall["good_count"], overall["bad_count"], overall["unavailable_count"]) == (1, 1, 1)
+    assert_proportion(overall["good_among_known"], 1, 2)
+    assert (a["recorded_stability"]["stable_count"], a["recorded_stability"]["unstable_count"]) == (2, 1)
+    assert_proportion(a["warnings"]["available"], 2, 3)
+    assert_proportion(a["warnings"]["unavailable"], 1, 3)
+    for key in ("any_warning", "no_warning"):
+        assert_proportion(a["warnings"][key], 1, 2)
+    for code in ("ELEVATED_MISSINGNESS", "EXTREME_SENSOR_VALUES"):
+        assert_proportion(a["warnings"]["codes"][code], 1, 2)
+    assert_proportion(b["coverage"]["no_prediction"], 1, 3)
+    assert_proportion(b["coverage"]["measurement_record"], 3, 3)
+    assert_proportion(b["coverage"]["thickness_measured"], 1, 3)
+    assert_proportion(b["warnings"]["any_warning"], 0, 0)
+    assert missing["unavailable_runstart_count"] == 1
+    assert_proportion(missing["warnings"]["codes"]["MISSING_EQUIPMENT"], 1, 1)
+    assert_proportion(missing["warnings"]["other_codes"], 1, 1)
+    assert_proportion(missing["recorded_quality"]["quality_overall"]["good_among_known"], 0, 0)
+    assert_metrics(missing["paired"][T], 0, 0, mae=None, rmse=None, mape=None, bias=None)
+    # +2, -1 against 10, 20. Resistance errors are -.001, +.001 against .005, .02.
+    assert_metrics(a["paired"][T], 2, 1, mae=1.5, rmse=sqrt(2.5), mape=12.5, bias=.5)
+    assert_metrics(a["paired"][R], 2, 2, mae=.001, rmse=.001, mape=12.5, bias=0)
+
+
+@pytest.mark.parametrize(("filters", "count"), (
+    ({"equipment": "EQ-A"}, 3),
+    ({"equipment": "EQ-B"}, 3),
+    ({"equipment": "EQ-A", "model_version": "0.9.0"}, 0),
+    ({"equipment": "EQ-A", "model_version": "0.8.0"}, 0),
+    ({"equipment": "EQ-A", "model_version": "2.0.0", "ingestion_source": "upload",
+      "runstart_from": "2025-02-01T00:00:00", "runstart_before": "2025-03-01T00:00:00"}, 1),
+    ({"equipment": "EQ-A", "runstart_before": "2025-02-01T00:00:00"}, 2),
+    ({"equipment": "EQ-A", "ingestion_source": "manual"}, 1),
+    ({"runstart_from": "2025-01-01T00:00:00", "runstart_before": "2025-02-01T00:00:00"}, 3),
+))
+def test_equipment_filters_and_drill_down(client, workspace, filters, count):
+    _, headers, _ = workspace
+    response = get(client, EQUIPMENT, headers, **filters)
+    assert response["cohort"]["wafer_count"] == count
+    assert response["inventory"]["returned_wafer_count"] == count
+    assert response["filters"] == {**dict.fromkeys(
+        ("equipment", "model_version", "runstart_from", "runstart_before", "ingestion_source")
+    ), "group_limit": 50, "group_offset": 0, **filters}
+    if "runstart_from" in filters or "runstart_before" in filters:
+        assert response["inventory"]["missing_equipment_wafer_count"] == 0
+    for group in response["groups"]:
+        detail_filters = {**filters, "equipment": group["equipment"]}
+        quality = get(client, response["drill_down"]["quality_path"], headers, **detail_filters)
+        overview = get(client, OVERVIEW, headers, **detail_filters)
+        assert group["wafer_count"] == quality["cohort"]["wafer_count"]
+        assert group["ingestion_sources"] == overview["ingestion_sources"]
+        assert group["unavailable_runstart_count"] == quality["trends"]["unavailable_timestamp_count"]
+        for key in ("coverage", "recorded_quality", "recorded_stability", "paired", "warnings"):
+            assert group[key] == quality[key]
+        for target in (T, R):
+            investigation = quality["investigation"][target]
+            assert investigation["eligible_count"] == group["paired"][target]["paired_count"]
+            for item in investigation["items"]:
+                reply = client.get(response["drill_down"]["wafers_path"] + "/" + item["wafer_id"], headers=headers)
+                assert reply.status_code == 200, reply.text
+                detail = reply.json()
+                assert detail["equipment"] == group["equipment"]
+                assert detail["prediction_history"][0]["id"] == item["prediction_id"]
+
+
+def test_equipment_page_and_exact_identity(client, account):
+    owner, headers = account()
+    with owner_transaction(client.app.state.sessions, owner) as session:
+        for index, identifier in enumerate(["EQ", "eq", "", None, None, *(f"unit-{i:02}" for i in range(49))]):
+            add_wafer(session, owner, f"equipment-{index}", equipment=identifier)
+    first = get(client, EQUIPMENT, headers)
+    second = get(client, EQUIPMENT, headers, group_offset=50)
+    beyond = get(client, EQUIPMENT, headers, group_offset=53)
+    assert [g["equipment"] for g in first["groups"] + second["groups"]] == [
+        "", "EQ", "eq", *(f"unit-{i:02}" for i in range(49)), None,
+    ]
+    assert get(client, EQUIPMENT, headers, equipment="eq")["groups"] == [first["groups"][2]]
+    assert get(client, EQUIPMENT, headers, equipment="EQ")["groups"] == [first["groups"][1]]
+    assert first == get(client, EQUIPMENT, headers)
+    for result, (groups, wafers) in zip((first, second, beyond), ((50, 50), (3, 4), (0, 0)), strict=True):
+        inventory = result["inventory"]
+        assert len(result["groups"]) == inventory["returned_group_count"] == groups
+        assert sum(g["wafer_count"] for g in result["groups"]) == inventory["returned_wafer_count"] == wafers
+        assert inventory["total_group_count"] == groups + inventory["omitted_group_count"] == 53
+        assert result["cohort"]["wafer_count"] == wafers + inventory["omitted_wafer_count"] == 54
+        assert inventory["missing_equipment_wafer_count"] == 2
+    assert get(client, EQUIPMENT, headers, group_limit=1, group_offset=52)["groups"] == [second["groups"][-1]]
+
+
+def test_equipment_one_read_only_snapshot(client, workspace):
+    _, headers, _ = workspace
+    engine = client.app.state.sessions.kw["bind"]
+    statements = []
+
+    def observe(conn, cursor, statement, parameters, context, executemany):
+        if "FROM wafers" in statement:
+            statements.append(statement)
+            assert statement.startswith("WITH equipment_cohort AS")
+            assert "wafers.apc_inputs" not in statement
+            assert conn.exec_driver_sql("SHOW transaction_isolation").scalar_one() == "repeatable read"
+            assert conn.exec_driver_sql("SHOW transaction_read_only").scalar_one() == "on"
+
+    event.listen(engine, "after_cursor_execute", observe)
+    try:
+        assert len(get(client, EQUIPMENT, headers)["groups"]) == 3
+    finally:
+        event.remove(engine, "after_cursor_execute", observe)
+    assert len(statements) == 1

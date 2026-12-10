@@ -16,7 +16,9 @@ Phase 4.5.1A is complete and accepted. An authenticated owner can attach one imm
 
 Phase 4.5.1B is complete and accepted as of December 8, 2026. Authenticated overview and quality endpoints summarize persisted workspace coverage, recorded quality and stability, input warnings, paired errors and manufacturing trends. [Analytics contracts](docs/operational_analytics.md) · [Live acceptance](docs/testing_report.md#phase-451b-live-acceptance)
 
-Phase 4.5.1C and the full Phase 4.5.1, Quality Monitoring, are complete and accepted as of December 8, 2026. The owner verified `/app/quality`, inspected an existing receipt and attached a second genuine historical observation through Wafer Explorer. The updated dashboard reflected the added quality and stability evidence. Phase 4.5.2, Equipment Analytics, is next. [Browser acceptance](docs/testing_report.md#phase-451c-live-browser-acceptance)
+Phase 4.5.1C and the full Phase 4.5.1, Quality Monitoring, are complete and accepted as of December 8, 2026. The owner verified `/app/quality`, inspected an existing receipt and attached a second genuine historical observation through Wafer Explorer. The updated dashboard reflected the added quality and stability evidence. [Browser acceptance](docs/testing_report.md#phase-451c-live-browser-acceptance)
+
+Phase 4.5.2A, Equipment Analytics backend, is complete and accepted. The owner verified the authenticated inventory, pagination, equipment evidence and drill-downs, and independently audited both targets for two equipment groups. Phase 4.5.2B, Equipment Analytics frontend, is next. [API contract](docs/equipment_analytics.md) · [Live acceptance](docs/testing_report.md#phase-452a-live-api-acceptance)
 
 ## Dataset
 

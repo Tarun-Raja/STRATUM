@@ -1,5 +1,203 @@
 # Deployment guide
 
+## Phase 4.5.2A Equipment Analytics owner verification
+
+Phase 4.5.2A is complete and accepted. The owner verified the inventory and pagination, compared both named groups across the analytics and wafer routes, and ran the independent arithmetic audit for each equipment filter. The steps below remain available for repeating those checks against current evidence. [Observed results](testing_report.md#phase-452a-live-api-acceptance)
+
+Run this read-only procedure from the repository root using PowerShell 7.5 or later. Use the existing application database at `0003_quality_observations` and the owning account. Keep the workspace idle while comparing separate requests. This procedure uses the existing login and reads persisted evidence. No migration, submission or attachment is required. [Equipment endpoint contract](equipment_analytics.md)
+
+### 1. Start the service and sign in
+
+Run both blocks in [Start the backend and authenticate](#1-start-the-backend-and-authenticate). The first starts Uvicorn on loopback. The second checks database and model readiness, reads credentials with `Get-Credential`, retains the bearer token in the current session and resolves the account ID. Run the remaining blocks in that second terminal. Avoid printing the credential, login response or authorization headers.
+
+```powershell
+$anonymous = Invoke-WebRequest "$analyticsBase/api/v1/analytics/equipment" -SkipHttpErrorCheck
+if ($anonymous.StatusCode -ne 401) { throw 'Expected authentication on the equipment route' }
+$equipmentPage = Get-StratumEvidence 'analytics/equipment'
+if ($equipmentPage.cohort.prediction_association -cne 'latest_persisted_prediction' -or
+    $equipmentPage.cohort.output_scale -cne 'dataset_units') { throw 'Unexpected cohort metadata' }
+```
+
+### 2. Enumerate and reconcile the actual equipment inventory
+
+```powershell
+function Assert-EquipmentPage($page) {
+    $i = $page.inventory
+    $waferSum = 0L
+    foreach ($group in $page.groups) { $waferSum += $group.wafer_count }
+    if ($page.groups.Count -gt $page.filters.group_limit -or
+        $page.groups.Count -ne $i.returned_group_count -or
+        $waferSum -ne $i.returned_wafer_count -or
+        $i.returned_group_count + $i.omitted_group_count -ne $i.total_group_count -or
+        $i.returned_wafer_count + $i.omitted_wafer_count -ne $page.cohort.wafer_count) {
+        throw 'Equipment page counts do not reconcile'
+    }
+}
+
+$equipmentGroups = [Collections.Generic.List[object]]::new()
+$page = $equipmentPage
+$totalGroups = $page.inventory.total_group_count
+while ($true) {
+    Assert-EquipmentPage $page
+    if ($page.inventory.total_group_count -ne $totalGroups -or
+        $page.cohort.wafer_count -ne $equipmentPage.cohort.wafer_count) { throw 'Inventory changed during paging' }
+    foreach ($group in $page.groups) { $equipmentGroups.Add($group) }
+    if ($equipmentGroups.Count -eq $totalGroups) { break }
+    if (!$page.groups.Count -or $equipmentGroups.Count -gt $totalGroups) { throw 'Unexpected page size' }
+    $page = Get-StratumEvidence 'analytics/equipment' @{ group_offset = $equipmentGroups.Count }
+}
+$allWafers = 0L
+$missingWafers = 0L
+foreach ($group in $equipmentGroups) {
+    $allWafers += $group.wafer_count
+    if ($null -eq $group.equipment) { $missingWafers += $group.wafer_count }
+}
+if ($allWafers -ne $equipmentPage.cohort.wafer_count -or
+    $missingWafers -ne $equipmentPage.inventory.missing_equipment_wafer_count) { throw 'Inventory totals differ' }
+$equipmentPage.inventory
+$equipmentGroups | Select-Object equipment, wafer_count, unavailable_runstart_count
+
+$one = Get-StratumEvidence 'analytics/equipment' @{ group_limit = 1 }
+Assert-EquipmentPage $one
+if ($totalGroups -gt 0 -and ($one.groups.Count -ne 1 -or
+    $one.groups[0].equipment -cne $equipmentGroups[0].equipment)) { throw 'Unexpected first group' }
+$past = Get-StratumEvidence 'analytics/equipment' @{ group_limit = 1; group_offset = $totalGroups }
+Assert-EquipmentPage $past
+if ($past.groups.Count -ne 0 -or $past.inventory.omitted_group_count -ne $totalGroups) { throw 'Expected an empty page' }
+$absent = 'verification-' + [guid]::NewGuid().ToString('N')
+$empty = Get-StratumEvidence 'analytics/equipment' @{ equipment = $absent }
+Assert-EquipmentPage $empty
+if ($empty.cohort.wafer_count -ne 0 -or $empty.inventory.total_group_count -ne 0) { throw 'Expected an empty cohort' }
+```
+
+The last accepted workspace had 24 wafers and 24 selected version 1.0.0 predictions, two physical measurements, two pairs per target and two canonical quality receipts. All four labels had 2 good, 0 bad and 22 unavailable. Stability had 1 stable, 1 unstable and 22 unavailable. The snapshot had 21 upload and three manual wafers, four unavailable runstarts, 24 flagged and elevated-missingness wafers and 11 extreme-sensor warnings. Record the current outputs, including any differences, before comparing the historical references.
+
+### 3. Compare named groups, existing detail routes and filters
+
+```powershell
+function Compare-EquipmentQuality([hashtable]$filter) {
+    $evidence = Get-StratumEvidence 'analytics/equipment' $filter
+    Assert-EquipmentPage $evidence
+    $quality = Get-StratumEvidence 'analytics/quality' ($filter + @{ investigation_limit = 50 })
+    $overview = Get-StratumEvidence 'analytics/overview' $filter
+    if ($evidence.cohort.wafer_count -ne $quality.cohort.wafer_count -or
+        $evidence.cohort.wafer_count -ne $overview.cohort.wafer_count) { throw 'Cohort counts differ across routes' }
+    foreach ($key in $filter.Keys) {
+        if ($evidence.filters.$key -cne $quality.filters.$key) { throw "Effective filter differs for $key" }
+    }
+    if (!$evidence.groups.Count) {
+        foreach ($target in 'mean_thickness', 'mean_resistance') {
+            if ($quality.paired.$target.paired_count -ne 0 -or $null -ne $quality.paired.$target.mae) {
+                throw "Expected unavailable paired metrics for $target"
+            }
+        }
+        return
+    }
+    if ($evidence.groups.Count -ne 1 -or $evidence.groups[0].equipment -cne $filter.equipment) {
+        throw 'Expected one exact equipment identifier'
+    }
+    $group = $evidence.groups[0]
+    foreach ($section in 'coverage', 'recorded_quality', 'recorded_stability', 'paired', 'warnings') {
+        if (($group.$section | ConvertTo-Json -Depth 10 -Compress) -cne
+            ($quality.$section | ConvertTo-Json -Depth 10 -Compress)) { throw "Equipment and quality differ for $section" }
+    }
+    if (($group.ingestion_sources | ConvertTo-Json -Compress) -cne
+        ($overview.ingestion_sources | ConvertTo-Json -Compress)) { throw 'Ingestion counts differ' }
+    if ($group.unavailable_runstart_count -ne $quality.trends.unavailable_timestamp_count) { throw 'Unavailable dates differ' }
+    foreach ($label in $group.recorded_quality.PSObject.Properties.Value) {
+        $known = $label.good_count + $label.bad_count
+        if ($known + $label.unavailable_count -ne $group.wafer_count -or $label.known.count -ne $known -or
+            $label.known.denominator -ne $group.wafer_count -or $label.good_among_known.denominator -ne $known -or
+            $label.bad_among_known.denominator -ne $known) { throw 'Recorded quality denominators differ' }
+    }
+    $stability = $group.recorded_stability
+    $known = $stability.stable_count + $stability.unstable_count
+    if ($known + $stability.unavailable_count -ne $group.wafer_count -or $stability.known.count -ne $known -or
+        $stability.known.denominator -ne $group.wafer_count -or $stability.stable_among_known.denominator -ne $known -or
+        $stability.unstable_among_known.denominator -ne $known) { throw 'Recorded stability denominators differ' }
+    $w = $group.warnings
+    if ($w.available.count + $w.unavailable.count -ne $w.selected_prediction_count -or
+        $w.any_warning.count + $w.no_warning.count -ne $w.available.count -or
+        $w.available.denominator -ne $w.selected_prediction_count -or
+        $w.unavailable.denominator -ne $w.selected_prediction_count) { throw 'Warning totals differ' }
+    $warningRates = @($w.any_warning, $w.no_warning, $w.other_codes) + @($w.codes.PSObject.Properties.Value)
+    foreach ($rate in $warningRates) {
+        if ($rate.denominator -ne $w.available.count) { throw 'Unexpected warning denominator' }
+    }
+    foreach ($target in 'mean_thickness', 'mean_resistance') {
+        $refs = $quality.investigation.$target
+        if ($refs.eligible_count -ne $group.paired.$target.paired_count) { throw "Pair count differs for $target" }
+        $item = $refs.items | Select-Object -First 1
+        if (!$item) { continue }
+        $wafer = Get-StratumEvidence "wafers/$($item.wafer_id)"
+        $pair = $wafer.measurement_comparisons | Where-Object measurement_id -CEQ $item.measurement_id
+        if ($wafer.equipment -cne $group.equipment -or $wafer.prediction_history[0].id -cne $item.prediction_id -or
+            $pair.prediction_id -cne $item.prediction_id -or $pair.$target.predicted_value -ne $item.predicted_value -or
+            $pair.$target.measured_value -ne $item.measured_value -or
+            $pair.$target.signed_residual -ne -$item.signed_error) { throw "Wafer reference differs for $target" }
+    }
+    $group
+}
+
+$equipmentOne = Compare-EquipmentQuality @{ equipment = 'equipment_1' }
+$equipmentFourteen = Compare-EquipmentQuality @{ equipment = 'equipment_14' }
+$equipmentOne, $equipmentFourteen | ConvertTo-Json -Depth 10
+Compare-EquipmentQuality @{ equipment = $absent }
+```
+
+Record each group's coverage, paired metrics, recorded distributions and warnings. Compare group counts against its exact filtered cohort. The previous `equipment_1` cohort had six wafers, six selected predictions, one physical measurement, one canonical observation and six flagged wafers, all from upload. Per-code counts may overlap. If either identifier is absent, record its empty result and repeat the named drill-down for a current identifier from the inventory.
+
+```powershell
+$knownReferences = @(
+    @{ id = 'a2d3b4a7-627e-4ebc-b602-df39959f52be'; source = 'V612558718'; equipment = 'equipment_1'
+       observation = '0b3a2826-ef88-4724-8efe-545eb575cbe7'; stability = 'unstable'
+       tp = 150.79783630371094; tm = 150.17160998495598; rp = 0.0029088386800140142; rm = 0.0029236149535607 },
+    @{ id = 'df6613e1-e507-42b3-9dd8-9215b2981f80'; source = 'V612515011'; equipment = 'equipment_14'
+       observation = 'd1669add-3835-4720-aa04-d4faf1406f52'; stability = 'stable'
+       tp = 152.00534057617188; tm = 152.20442179070992; rp = 0.00288702012039721; rm = 0.0028849873583395 }
+)
+$filterWafer = $null
+foreach ($reference in $knownReferences) {
+    $reply = Invoke-WebRequest "$analyticsBase/api/v1/wafers/$($reference.id)" -Headers $analyticsHeaders -SkipHttpErrorCheck
+    if ($reply.StatusCode -eq 404) { Write-Warning "Reference $($reference.source) is absent"; continue }
+    if ($reply.StatusCode -ne 200) { throw "Unexpected wafer detail status $($reply.StatusCode)" }
+    $wafer = ConvertFrom-Json -InputObject $reply.Content -DateKind String
+    $prediction = $wafer.prediction_history | Select-Object -First 1
+    $measurement = $wafer.measurements | Select-Object -First 1
+    $receipt = $wafer.quality_observation
+    if ($wafer.source_wafer_id -cne $reference.source -or $wafer.equipment -cne $reference.equipment -or
+        $receipt.id -cne $reference.observation -or $receipt.stable_state -cne $reference.stability -or
+        $prediction.predictions.mean_thickness -ne $reference.tp -or $measurement.mean_thickness -ne $reference.tm -or
+        $prediction.predictions.mean_resistance -ne $reference.rp -or $measurement.mean_resistance -ne $reference.rm -or
+        @($receipt.quality_thickness, $receipt.quality_resistance, $receipt.quality_resistivity,
+          $receipt.quality_overall | Where-Object { $_ -cne 'good' }).Count -ne 0) {
+        Write-Warning "Current evidence differs from the historical reference for $($reference.source)"
+    }
+    if ($wafer.equipment -and $wafer.runstart -and $prediction.model_version) { $filterWafer = $wafer }
+}
+
+if ($filterWafer) {
+    $key = $filterWafer.equipment
+    $version = $filterWafer.prediction_history[0].model_version
+    $from = $filterWafer.runstart
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $before = [datetime]::Parse($from, $culture).AddDays(1).ToString('yyyy-MM-ddTHH:mm:ss.ffffff', $culture)
+    Compare-EquipmentQuality @{ equipment = $key; model_version = $version }
+    Compare-EquipmentQuality @{ equipment = $key; runstart_from = $from; runstart_before = $before }
+    foreach ($source in 'manual', 'upload', 'replay') {
+        Compare-EquipmentQuality @{ equipment = $key; ingestion_source = $source }
+    }
+}
+```
+
+If neither reference supplies all filter values, find a currently owned wafer with stored equipment, manufacturing runstart and a selected prediction in Wafer Explorer. Set `$filterWafer` using `Get-StratumEvidence 'wafers/<owned-wafer-uuid>'` and rerun the filter portion. The date result excludes unavailable timestamps. When using a drill-down reference, the registry can carry equipment and date bounds. The quality route carries all five cohort filters.
+
+### 4. Independently verify the paired arithmetic
+
+Reuse the existing [independent read-only calculation](#4-independently-calculate-errors-for-the-actual-owner-cohort) with the same authenticated session. In that block, replace `$analyticsAuditFilters = @{}` with `$analyticsAuditFilters = @{ equipment = 'equipment_1' }`. Repeat with `equipment_14`. Keep the final `Remove-Variable analyticsHeaders` for the last run only. This compares the independently selected full target pair sets to Quality Monitoring, and the checks above compare those same fields to Equipment Analytics. The audit is read-only and verifies the database identity and role before reading evidence. Pass current filters to the same block if independently checking a combined cohort.
+
+If a target in either group still has exactly one pair and that pair is the reference wafer, use its independently retrieved values to confirm signed bias equals predicted minus measured, MAE and RMSE both equal the absolute difference, and MAPE percent equals 100 times the absolute difference divided by the measured value. The accepted thickness errors were +0.6262263187549593 for V612558718 and −0.19908121453804029 for V612515011. The corresponding resistance errors were −0.000014776273546685936 and +0.00000203276205771024. [Accepted arithmetic](testing_report.md#independent-equipment-arithmetic)
+
 ## Phase 4.5.1C browser verification
 
 The owner completed genuine browser verification on December 8, 2026, including the then-open attachment slot for `V612515011`. Both historical receipts now exist in the accepted workspace. Use the read-only walkthrough to repeat the inspection and compare it with the recorded before-and-after evidence. [Browser acceptance](testing_report.md#phase-451c-live-browser-acceptance)

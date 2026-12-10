@@ -1,5 +1,7 @@
 # PostgreSQL design
 
+Phase 4.5.2A groups the shared owner cohort by the nullable `wafers.equipment` field. The inventory aggregates all selected groups and the page joins back to the same cohort with null distinguished from stored text. The existing owner/equipment and wafer/version indexes support exact filtering and latest prediction lookup. The revision remains `0003_quality_observations`. [Query architecture](equipment_analytics.md#investigation-and-execution)
+
 Phase 4.5.1B uses existing wafer, job, prediction, measurement and quality constraints and indexes. The analytics transaction sets repeatable-read and read-only before setting the owner for RLS. Measurement and quality wafer uniqueness and the latest-prediction lookup preserve one row per wafer. The phase requires no migration or index changes. [Evidence and query design](operational_analytics.md)
 
 Phase 4.5.1A adds `0003_quality_observations`. The new table has one independently received observation per wafer, four constrained nullable quality labels, a separate constrained nullable stability field, provenance and a unique attachment job. Owner-consistent foreign keys, forced RLS and select/insert policies protect the evidence. This revision also adds the `quality` job type. Existing physical measurement fields and source keys keep their prior meanings. [Schema assessment, indexes and migration rationale](quality_evidence.md#schema-decision)

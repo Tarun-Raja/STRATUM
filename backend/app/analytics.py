@@ -5,13 +5,14 @@ from math import isfinite
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, func, select, text, true
 from sqlalchemy.orm import Session
 
 from .analytics_cohort import INGESTION_SOURCES, TargetEvidence, count_where, wafer_cohort
 from .analytics_schemas import (
     VERSION_LIMIT, QUALITY_FIELDS, TARGETS, WARNING_CODES,
-    CohortFilters, CohortInfo, Coverage, IngestionComposition, Investigation, InvestigationReference,
+    CohortFilters, CohortInfo, Coverage, EquipmentDrillDown, EquipmentFilters, EquipmentGroup,
+    EquipmentInventory, EquipmentResponse, IngestionComposition, Investigation, InvestigationReference,
     InvestigationTarget, OverviewCoverage, OverviewResponse, PairedMetrics, PairedTargets, Proportion,
     QualityDistributions, QualityFilters, QualityLabels, QualityResponse, QualityStabilityCell,
     StabilityLabels, TrendBucket, Trends, TrendTarget, VersionComposition, VersionCount, WarningCodes, Warnings,
@@ -63,6 +64,17 @@ def coverage_result(schema, row):
     return schema(**{name: proportion(row[name], row.wafer_count) for name in schema.model_fields})
 
 
+def ingestion_columns(cohort):
+    return [count_where(cohort.c.ingestion_source == source).label(source) for source in INGESTION_SOURCES]
+
+
+def ingestion_result(row) -> IngestionComposition:
+    return IngestionComposition(
+        manual=row.manual, upload=row.upload, replay=row.replay,
+        other=row.wafer_count - row.manual - row.upload - row.replay,
+    )
+
+
 @router.get("/overview")
 def overview(request: Request, response: Response, user: CurrentUser,
              filters: Annotated[CohortFilters, Query()]) -> OverviewResponse:
@@ -71,7 +83,7 @@ def overview(request: Request, response: Response, user: CurrentUser,
     query = select(
         func.count().label("wafer_count"),
         *(count_where(conditions[name]).label(name) for name in OverviewCoverage.model_fields),
-        *(count_where(cohort.c.ingestion_source == source).label(source) for source in INGESTION_SOURCES),
+        *ingestion_columns(cohort),
     ).select_from(cohort)
     with owner_transaction(request.app.state.sessions, user.id, read_only_snapshot=True) as session:
         row = session.execute(query).one()
@@ -79,14 +91,11 @@ def overview(request: Request, response: Response, user: CurrentUser,
     return OverviewResponse(
         filters=filters, cohort=CohortInfo(wafer_count=row.wafer_count),
         coverage=coverage_result(OverviewCoverage, row._mapping),
-        ingestion_sources=IngestionComposition(
-            manual=row.manual, upload=row.upload, replay=row.replay,
-            other=row.wafer_count - row.manual - row.upload - row.replay,
-        ),
+        ingestion_sources=ingestion_result(row),
     )
 
 
-def summary_query(cohort):
+def summary_columns(cohort):
     c = cohort.c
     columns = {
         **coverage_columns(cohort),
@@ -99,14 +108,20 @@ def summary_query(cohort):
         "stable": c.stable_state == "stable",
         "unstable": c.stable_state == "unstable",
     }
-    overall = func.coalesce(c.quality_overall, "unavailable")
-    stable = func.coalesce(c.stable_state, "unavailable")
-    return select(
+    return [
         func.count().label("wafer_count"),
         *(count_where(condition).label(label) for label, condition in columns.items()),
+        *(column for target in TARGETS for column in TargetEvidence(cohort, target).metric_columns()),
+    ]
+
+
+def summary_query(cohort):
+    overall = func.coalesce(cohort.c.quality_overall, "unavailable")
+    stable = func.coalesce(cohort.c.stable_state, "unavailable")
+    return select(
+        *summary_columns(cohort),
         *(count_where(and_(overall == label, stable == state)).label(f"cell_{label}_{state}")
           for label, state in QUALITY_STABILITY_STATES),
-        *(column for target in TARGETS for column in TargetEvidence(cohort, target).metric_columns()),
     ).select_from(cohort)
 
 
@@ -281,4 +296,64 @@ def quality(request: Request, response: Response, user: CurrentUser,
         ],
         warnings=warning_result(row), paired=PairedTargets(**paired), trends=trends,
         investigation=Investigation(limit_per_target=filters.investigation_limit, **investigation),
+    )
+
+
+def equipment_query(cohort, filters: EquipmentFilters):
+    equipment = cohort.c.equipment.collate("C")
+    inventory = select(
+        equipment.label("equipment"), func.count().label("wafer_count"),
+    ).group_by(equipment).cte("equipment_inventory")
+    key = inventory.c.equipment
+    totals = select(
+        func.count().label("total_group_count"),
+        func.coalesce(func.sum(inventory.c.wafer_count), 0).label("total_wafer_count"),
+        func.coalesce(func.sum(inventory.c.wafer_count).filter(key.is_(None)), 0).label("missing_equipment_wafer_count"),
+    ).subquery()
+    page = select(key).order_by(key.asc().nulls_last()).limit(filters.group_limit).offset(filters.group_offset).subquery()
+    # Two equality keys keep SQL NULL separate from any stored text and permit a hash join.
+    match = and_(
+        equipment.is_(None) == page.c.equipment.is_(None),
+        func.coalesce(equipment, "") == func.coalesce(page.c.equipment, ""),
+    )
+    summaries = (
+        select(page.c.equipment, *summary_columns(cohort), *ingestion_columns(cohort))
+        .select_from(cohort.join(page, match)).group_by(page.c.equipment).subquery()
+    )
+    # Preserve inventory counts even when the selected page is empty.
+    return (
+        select(*totals.c, *summaries.c).select_from(totals.outerjoin(summaries, true()))
+        .order_by(summaries.c.equipment.asc().nulls_last())
+    )
+
+
+@router.get("/equipment")
+def equipment(request: Request, response: Response, user: CurrentUser,
+              filters: Annotated[EquipmentFilters, Query()]) -> EquipmentResponse:
+    cohort = select(wafer_cohort(user.id, filters)).cte("equipment_cohort")
+    with owner_transaction(request.app.state.sessions, user.id, read_only_snapshot=True) as session:
+        session.execute(text("SET LOCAL extra_float_digits = 3"))
+        rows = session.execute(equipment_query(cohort, filters)).mappings().all()
+
+    totals = rows[0]
+    groups = [
+        EquipmentGroup(
+            equipment=row.equipment, wafer_count=row.wafer_count, coverage=coverage_result(Coverage, row),
+            ingestion_sources=ingestion_result(row), unavailable_runstart_count=row.wafer_count - row.manufacturing_timestamp,
+            recorded_quality=quality_result(row), recorded_stability=stability_result(row), warnings=warning_result(row),
+            paired=PairedTargets(**{target: target_metrics(row, target) for target in TARGETS}),
+        )
+        for row in rows if row.wafer_count is not None
+    ]
+    returned_wafers = sum(group.wafer_count for group in groups)
+    response.headers["Cache-Control"] = "no-store"
+    return EquipmentResponse(
+        filters=filters, cohort=CohortInfo(wafer_count=totals.total_wafer_count), groups=groups,
+        inventory=EquipmentInventory(
+            total_group_count=totals.total_group_count, returned_group_count=len(groups),
+            omitted_group_count=totals.total_group_count - len(groups), returned_wafer_count=returned_wafers,
+            omitted_wafer_count=totals.total_wafer_count - returned_wafers,
+            missing_equipment_wafer_count=totals.missing_equipment_wafer_count,
+        ),
+        drill_down=EquipmentDrillDown(),
     )

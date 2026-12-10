@@ -692,11 +692,14 @@ The browser reads the detailed analytics response for monitoring and uses the ov
 
 Wafer Explorer displays `quality_observation` and submits a reviewed body with an idempotency key. An uncertain retry sends the same body and key. The browser reads wafer detail again after a successful receipt and offers a detail recheck for both conflict codes. [Browser verification](deployment_guide.md#phase-451c-browser-verification)
 
+## Equipment Analytics backend (Phase 4.5.2A)
+
+`GET /api/v1/analytics/equipment` returns owner-scoped equipment inventory and bounded group summaries from persisted evidence. Its response contains `filters`, `cohort`, `inventory`, `groups` and `drill_down`. It accepts the common operational cohort filters plus `group_limit` and `group_offset`. Empty results are HTTP 200. Authentication, structured errors, cache control and read-only snapshot semantics match Quality Monitoring. Phase 4.5.2A is complete and accepted. [Exact contract](equipment_analytics.md) · [Owner acceptance](testing_report.md#phase-452a-live-api-acceptance)
+
 ## Proposed routes for later phases
 
 | Method/path | Contract |
 |---|---|
-| GET /api/v1/analytics/equipment | owned equipment summaries with explicit counts and denominators |
 | POST /api/v1/replay | approved local source identifier and batch limit -> replay job (202); no arbitrary paths |
 | GET /api/v1/replay/{id} | state/progress |
 | POST /api/v1/assistant | scope_type, scope_id, question -> answer, evidence references, limitations |
